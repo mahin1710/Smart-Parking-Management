@@ -1,0 +1,141 @@
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ShieldCheck } from "lucide-react";
+import { useAuth } from "@/app/AuthContext";
+import { Button, Card, Input } from "@/components/ui";
+
+const DEMO_ACCOUNTS = [
+  { label: "Owner (Dhaka Metro)", email: "owner@dhakametro.bd" },
+  { label: "Gate Operator", email: "gate@dhakametro.bd" },
+  { label: "Finance Manager", email: "finance@dhakametro.bd" },
+  { label: "Customer", email: "customer@dhakametro.bd" },
+  { label: "Super Admin", email: "superadmin@parkflow.io" },
+];
+
+export function LoginPage() {
+  const { login, register } = useAuth();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("owner@dhakametro.bd");
+  const [password, setPassword] = useState("ParkFlow@2026!");
+  const [fullName, setFullName] = useState("");
+  const [orgSlug, setOrgSlug] = useState("dhaka-metro");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (mode === "login") {
+        await login(email, password);
+      } else {
+        await register({ email, password, full_name: fullName, organization_slug: orgSlug });
+      }
+      navigate("/");
+    } catch (err: any) {
+      setError(err.response?.data?.detail?.message || err.response?.data?.detail || "Authentication failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex items-center justify-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white shadow-sm">
+            P
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">PARKFLOW</h1>
+            <p className="text-xs text-slate-500">Commercial Smart Parking SaaS</p>
+          </div>
+        </div>
+
+        <Card className="p-6">
+          <div className="mb-6 flex rounded-lg bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setMode("login")}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition ${
+                mode === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("register")}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition ${
+                mode === "register" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              }`}
+            >
+              Customer Sign Up
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === "register" && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Full Name</label>
+                  <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required placeholder="Arif Chowdhury" />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Organization Slug</label>
+                  <Input value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} required placeholder="dhaka-metro" />
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Work or Personal Email</label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? "Authenticating..." : mode === "login" ? "Sign In to Workspace" : "Create Account"}
+            </Button>
+          </form>
+
+          {mode === "login" && (
+            <div className="mt-6 border-t border-slate-200 pt-4">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
+                Quick-fill Seeded Demo Role (Password: ParkFlow@2026!)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword("ParkFlow@2026!");
+                    }}
+                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
