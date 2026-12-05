@@ -1,0 +1,104 @@
+from enum import Enum
+
+
+class UserRole(str, Enum):
+    PLATFORM_SUPER_ADMIN = "PLATFORM_SUPER_ADMIN"
+    PARKING_BUSINESS_OWNER = "PARKING_BUSINESS_OWNER"
+    ORGANIZATION_ADMIN = "ORGANIZATION_ADMIN"
+    LOCATION_MANAGER = "LOCATION_MANAGER"
+    FINANCE_MANAGER = "FINANCE_MANAGER"
+    GATE_OPERATOR = "GATE_OPERATOR"
+    SECURITY_STAFF = "SECURITY_STAFF"
+    CUSTOMER = "CUSTOMER"
+
+
+class OrganizationStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    TRIAL = "TRIAL"
+    SUSPENDED = "SUSPENDED"
+
+
+class SlotType(str, Enum):
+    STANDARD = "STANDARD"
+    COMPACT = "COMPACT"
+    LARGE_VEHICLE = "LARGE_VEHICLE"
+    MOTORCYCLE = "MOTORCYCLE"
+    EV_CHARGING = "EV_CHARGING"
+    ACCESSIBLE = "ACCESSIBLE"
+
+
+class OccupancyStatus(str, Enum):
+    VACANT = "VACANT"
+    OCCUPIED = "OCCUPIED"
+    MAINTENANCE = "MAINTENANCE"
+
+
+class ReservationStatus(str, Enum):
+    HELD = "HELD"
+    PAYMENT_PENDING = "PAYMENT_PENDING"
+    RESERVED = "RESERVED"
+    OCCUPIED = "OCCUPIED"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+    NO_SHOW = "NO_SHOW"
+
+
+class BookingType(str, Enum):
+    ONLINE = "ONLINE"
+    WALK_IN = "WALK_IN"
+
+
+class QRTicketStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    USED_ENTRY = "USED_ENTRY"
+    USED_EXIT = "USED_EXIT"
+    REVOKED = "REVOKED"
+    EXPIRED = "EXPIRED"
+
+
+class GateAction(str, Enum):
+    ENTRY_GRANTED = "ENTRY_GRANTED"
+    ENTRY_DENIED = "ENTRY_DENIED"
+    EXIT_GRANTED = "EXIT_GRANTED"
+    EXIT_DENIED = "EXIT_DENIED"
+    MANUAL_OPEN = "MANUAL_OPEN"
+
+
+class PaymentGateway(str, Enum):
+    SSLCOMMERZ = "SSLCOMMERZ"
+    CASH = "CASH"
+    MANUAL = "MANUAL"
+
+
+class PaymentStatus(str, Enum):
+    INITIATED = "INITIATED"
+    PENDING = "PENDING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    REFUNDED = "REFUNDED"
+    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"
+
+
+class RefundStatus(str, Enum):
+    REQUESTED = "REQUESTED"
+    APPROVED = "APPROVED"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+    FAILED = "FAILED"
+
+
+class HardwareDeviceType(str, Enum):
+    QR_SCANNER = "QR_SCANNER"
+    BARRIER_GATE = "BARRIER_GATE"
+    PARKING_SENSOR = "PARKING_SENSOR"
+    IOT_GATEWAY = "IOT_GATEWAY"
+    MQTT_BRIDGE = "MQTT_BRIDGE"
+
+
+class HardwareDeviceStatus(str, Enum):
+    ONLINE = "ONLINE"
+    OFFLINE = "OFFLINE"
+    ERROR = "ERROR"
