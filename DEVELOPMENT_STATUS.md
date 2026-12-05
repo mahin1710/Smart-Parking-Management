@@ -1,0 +1,28 @@
+# PARKFLOW — Development Status
+
+**Last Updated**: 2026-12-05
+
+## Completed Tasks
+- [x] Inspected workspace environment (Python 3.12.10, Node v24.22.1 available; Docker not installed locally).
+- [x] Created `PROJECT_REQUIREMENTS.md`, `SYSTEM_ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `DEVELOPMENT_ROADMAP.md`, `SECURITY_PLAN.md`.
+- [x] Phase 1: Initialized FastAPI backend, React/TypeScript/Vite/Tailwind frontend, Docker Compose, Nginx reverse proxy, and `.env.example`.
+- [x] Phase 2: Implemented all SQLAlchemy 2 models, Alembic migration (`0001_initial_schema` with PostgreSQL `btree_gist` overlap exclusion constraint), and idempotent seed script (`app/db/seed.py`).
+- [x] Phase 3: Implemented Argon2id password hashing, JWT access tokens, rotating refresh tokens with reuse theft detection, 8-role RBAC, rate limiting, and strict `organization_id` tenant isolation.
+- [x] Phase 4: Implemented Parking Locations, Floors, Zones, Slots, Dynamic Pricing Engine, real-time availability search, and Vehicles.
+- [x] Phase 5: Implemented booking lifecycle (`HELD` → `PAYMENT_PENDING` → `RESERVED` → `OCCUPIED` → `COMPLETED`), `FOR UPDATE` double-booking prevention, cryptographic QR ticket issuance, single-use QR entry/exit verification with replay protection, walk-in ticketing, manual barrier overrides, and Celery Beat hold-expiration/no-show tasks.
+- [x] Phase 6: Implemented SSLCommerz payment gateway adapter (with local sandbox mock mode), idempotent initiation, server-side verification, IPN webhook, refund requests/approvals, and WebSocket real-time event streaming.
+- [x] Phase 7: Implemented Hardware Device Registry, device-authenticated heartbeat/sensor/gate-scan endpoints, standalone Python Hardware Simulator (`hardware_simulator/simulator.py`), Dashboard KPIs, CSV revenue export, notifications, and audit logs.
+- [x] Phase 8: Implemented complete commercial-grade React + TypeScript SaaS frontend (Dashboard, Leaflet Map & Slot Grid, Book Parking & QR Checkout, Reservations, Gate Operator Console, Payments & Refunds, Hardware & IoT, Reports & Audit, Org & RBAC).
+- [x] Phase 9: Created `README.md`, `INSTALLATION_GUIDE.md`, `DEPLOYMENT_GUIDE.md`, `BUSINESS_IMPLEMENTATION.md`, `API_DOCUMENTATION.md`, and Playwright spec.
+
+## Pending Tasks
+- None for core v1.0 delivery. (Optional: run `docker compose up -d --build` in a Docker-enabled host to test full containerized PostgreSQL + Redis + Celery stack, and run Playwright against live dev servers.)
+
+## Known Issues
+- Docker is not installed on the local Windows host, so `docker compose up` could not be executed locally; PostgreSQL-specific `btree_gist` exclusion constraint is conditionally applied in `0001_initial_schema.py` when running on PostgreSQL.
+
+## Test Results
+- **Alembic Migration**: `alembic upgrade head` succeeded (`0001_initial_schema`).
+- **Seed Script**: `python -m app.db.seed` succeeded (`PARKFLOW seed data created successfully.`).
+- **Backend Pytest (`python -m pytest -v`)**: **5 passed in 23.74s** (`test_health`, `test_auth_refresh_rotation_and_theft_detection`, `test_tenant_isolation_and_rbac`, `test_booking_double_booking_payment_qr_entry_exit_and_replay`, `test_hardware_device_auth_and_sensor`).
+- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-DxL51YQl.js` built in 24.52s).
