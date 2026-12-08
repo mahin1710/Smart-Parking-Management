@@ -32,7 +32,7 @@ class DashboardStats(BaseModel):
 
 @router.get("/dashboard", response_model=DashboardStats)
 async def get_dashboard_stats(
-    ctx: AuthContext = Depends(require_permissions("locations:read")),
+    ctx: AuthContext = Depends(require_permissions("analytics:read")),
     db: AsyncSession = Depends(get_db),
 ):
     org_id = require_tenant_id(ctx)

@@ -1,4 +1,4 @@
-from app.models.auth import OrganizationMembership, RefreshToken, User
+from app.models.auth import AuthActionToken, OrganizationMembership, RefreshToken, User
 from app.models.hardware import AuditLog, HardwareDevice, Notification
 from app.models.organization import Organization, SubscriptionPlan
 from app.models.parking import (
@@ -17,6 +17,7 @@ __all__ = [
     "User",
     "OrganizationMembership",
     "RefreshToken",
+    "AuthActionToken",
     "ParkingLocation",
     "ParkingFloor",
     "ParkingZone",

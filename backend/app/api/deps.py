@@ -92,6 +92,15 @@ def require_permissions(*permissions: str):
     return _checker
 
 
+def require_any_permission(*permissions: str):
+    async def _checker(ctx: AuthContext = Depends(get_auth_context)) -> AuthContext:
+        if any(has_permission(ctx.role, perm, ctx.is_super_admin) for perm in permissions):
+            return ctx
+        raise ForbiddenException(f"Missing required permission (any of): {', '.join(permissions)}")
+
+    return _checker
+
+
 def require_tenant_id(ctx: AuthContext) -> uuid.UUID:
     if not ctx.organization_id:
         raise ForbiddenException("Organization context is required for this operation")

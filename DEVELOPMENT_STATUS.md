@@ -8,7 +8,8 @@
 - [x] Phase 1: Initialized FastAPI backend, React/TypeScript/Vite/Tailwind frontend, Docker Compose, Nginx reverse proxy, and `.env.example`.
 - [x] Phase 2: Implemented all SQLAlchemy 2 models, Alembic migration (`0001_initial_schema` with PostgreSQL `btree_gist` overlap exclusion constraint), and idempotent seed script (`app/db/seed.py`).
 - [x] Added `/health` liveness and `/health/ready` readiness endpoints (verifying DB & Redis connectivity) plus foundation tests in `backend/tests/test_foundation.py`.
-- [x] Phase 3: Implemented Argon2id password hashing, JWT access tokens, rotating refresh tokens with reuse theft detection, 8-role RBAC, rate limiting, and strict `organization_id` tenant isolation.
+- [x] Phase 3: Implemented Argon2id password hashing, JWT access tokens, rotating refresh tokens with reuse theft detection, forgot/reset password, email verification, session management (`/auth/sessions`, `/auth/logout-all`), 8-role RBAC, rate limiting, strict `organization_id` tenant isolation, and permission-guarded React routes.
+- [x] Added Alembic migration `0002_auth_tokens_and_verification` (`users.is_email_verified`, `auth_action_tokens`) and tightened RBAC on `/payments`, `/analytics/dashboard`, and `/reservations/gate/logs`.
 - [x] Phase 4: Implemented Parking Locations, Floors, Zones, Slots, Dynamic Pricing Engine, real-time availability search, and Vehicles.
 - [x] Phase 5: Implemented booking lifecycle (`HELD` → `PAYMENT_PENDING` → `RESERVED` → `OCCUPIED` → `COMPLETED`), `FOR UPDATE` double-booking prevention, cryptographic QR ticket issuance, single-use QR entry/exit verification with replay protection, walk-in ticketing, manual barrier overrides, and Celery Beat hold-expiration/no-show tasks.
 - [x] Phase 6: Implemented SSLCommerz payment gateway adapter (with local sandbox mock mode), idempotent initiation, server-side verification, IPN webhook, refund requests/approvals, and WebSocket real-time event streaming.
@@ -23,7 +24,7 @@
 - Docker is not installed on the local Windows host, so `docker compose up` could not be executed locally; PostgreSQL-specific `btree_gist` exclusion constraint is conditionally applied in `0001_initial_schema.py` when running on PostgreSQL.
 
 ## Test Results
-- **Alembic Migration**: `alembic upgrade head` succeeded (`0001_initial_schema`).
+- **Alembic Migration**: `alembic upgrade head` succeeded (`0002_auth_tokens_and_verification`).
 - **Seed Script**: `python -m app.db.seed` succeeded (`PARKFLOW seed data created successfully.`).
-- **Backend Pytest (`python -m pytest -v`)**: **7 passed in 20.99s** (`test_liveness_and_readiness_health_endpoints`, `test_database_tables_and_seed_initialized`, `test_health`, `test_auth_refresh_rotation_and_theft_detection`, `test_tenant_isolation_and_rbac`, `test_booking_double_booking_payment_qr_entry_exit_and_replay`, `test_hardware_device_auth_and_sensor`).
-- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-DxL51YQl.js` built in 24.52s).
+- **Backend Pytest (`python -m pytest -v`)**: **17 passed in 27.75s** across `tests/test_auth_rbac.py`, `tests/test_foundation.py`, and `tests/test_parkflow_e2e.py`.
+- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-C49ls5Sl.js` built in 15.09s).

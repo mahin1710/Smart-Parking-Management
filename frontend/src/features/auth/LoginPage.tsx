@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/app/AuthContext";
 import { Button, Card, Input } from "@/components/ui";
+import { api } from "@/lib/api";
 
 const DEMO_ACCOUNTS = [
   { label: "Owner (Dhaka Metro)", email: "owner@dhakametro.bd" },
@@ -15,25 +16,45 @@ const DEMO_ACCOUNTS = [
 export function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("login");
   const [email, setEmail] = useState("owner@dhakametro.bd");
   const [password, setPassword] = useState("ParkFlow@2026!");
   const [fullName, setFullName] = useState("");
   const [orgSlug, setOrgSlug] = useState("dhaka-metro");
+  const [resetToken, setResetToken] = useState("");
+  const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
     setSubmitting(true);
     try {
       if (mode === "login") {
         await login(email, password);
-      } else {
+        navigate("/");
+      } else if (mode === "register") {
         await register({ email, password, full_name: fullName, organization_slug: orgSlug });
+        navigate("/");
+      } else if (mode === "forgot") {
+        const res = await api.post("/auth/forgot-password", { email });
+        const devTok = res.data?.dev_reset_token;
+        setInfo(
+          devTok
+            ? `${res.data.message} (Dev token pre-filled below)`
+            : res.data.message
+        );
+        if (devTok) {
+          setResetToken(devTok);
+          setMode("reset");
+        }
+      } else if (mode === "reset") {
+        await api.post("/auth/reset-password", { token: resetToken, new_password: password });
+        setInfo("Password reset successfully. Please sign in with your new password.");
+        setMode("login");
       }
-      navigate("/");
     } catch (err: any) {
       setError(err.response?.data?.detail?.message || err.response?.data?.detail || "Authentication failed");
     } finally {
@@ -76,6 +97,12 @@ export function LoginPage() {
             </button>
           </div>
 
+          {info && (
+            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              {info}
+            </div>
+          )}
+
           {error && (
             <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {error}
@@ -96,19 +123,55 @@ export function LoginPage() {
               </>
             )}
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Work or Personal Email</label>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </div>
+            {mode === "reset" ? (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Reset Token</label>
+                <Input value={resetToken} onChange={(e) => setResetToken(e.target.value)} required placeholder="Paste reset token" />
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Work or Personal Email</label>
+                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </div>
+            )}
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </div>
+            {mode !== "forgot" && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  {mode === "reset" ? "New Password" : "Password"}
+                </label>
+                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </div>
+            )}
 
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? "Authenticating..." : mode === "login" ? "Sign In to Workspace" : "Create Account"}
+              {submitting
+                ? "Processing..."
+                : mode === "login"
+                  ? "Sign In to Workspace"
+                  : mode === "register"
+                    ? "Create Account"
+                    : mode === "forgot"
+                      ? "Send Reset Link"
+                      : "Reset Password"}
             </Button>
+
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              {mode === "login" ? (
+                <button type="button" onClick={() => setMode("forgot")} className="text-blue-600 hover:underline">
+                  Forgot password?
+                </button>
+              ) : (
+                <button type="button" onClick={() => setMode("login")} className="text-blue-600 hover:underline">
+                  Back to Sign In
+                </button>
+              )}
+              {mode === "forgot" && (
+                <button type="button" onClick={() => setMode("reset")} className="text-blue-600 hover:underline">
+                  Already have a token?
+                </button>
+              )}
+            </div>
           </form>
 
           {mode === "login" && (

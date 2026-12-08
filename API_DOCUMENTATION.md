@@ -8,7 +8,12 @@ All endpoints are prefixed with `/api/v1` (except `/health`).
 - `POST /api/v1/auth/register` — Register a customer account under an organization slug.
 - `POST /api/v1/auth/refresh` — Rotate refresh token (with reuse theft detection).
 - `POST /api/v1/auth/logout` — Revoke refresh token.
-- `GET /api/v1/auth/me` — Get current user profile.
+- `POST /api/v1/auth/logout-all` — Revoke all active sessions for the current user.
+- `GET /api/v1/auth/me` — Get current user profile, verification status, active role, and permissions.
+- `POST /api/v1/auth/forgot-password` — Request password reset token (enumeration-safe).
+- `POST /api/v1/auth/reset-password` — Reset password with token and revoke active sessions.
+- `POST /api/v1/auth/resend-verification` | `POST /api/v1/auth/verify-email` — Email verification token dispatch and confirmation.
+- `GET /api/v1/auth/sessions` | `DELETE /api/v1/auth/sessions/{family_id}` — List and revoke active sessions.
 
 ## Organizations & RBAC
 - `GET /api/v1/organizations/plans` — List subscription plans.

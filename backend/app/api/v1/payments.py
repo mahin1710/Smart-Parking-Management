@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, require_permissions, require_tenant_id
+from app.api.deps import AuthContext, require_any_permission, require_permissions, require_tenant_id
 from app.core.rate_limit import check_rate_limit
 from app.db.session import get_db
 from app.models.enums import UserRole
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/payments", tags=["Payments & Refunds"])
 
 @router.get("", response_model=list[PaymentOut])
 async def list_payments(
-    ctx: AuthContext = Depends(require_permissions("slots:read")),
+    ctx: AuthContext = Depends(require_any_permission("payments:read", "payments:read_own")),
     db: AsyncSession = Depends(get_db),
 ):
     org_id = require_tenant_id(ctx)

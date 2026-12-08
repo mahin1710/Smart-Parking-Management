@@ -57,11 +57,17 @@ All `4xx` / `5xx` errors return a consistent JSON structure with a correlation r
 ## 3. Endpoint Catalog (`/api/v1`)
 
 ### 3.1 Authentication (`/auth`)
-- `POST /auth/login` — Authenticate with email/password; returns access + refresh tokens and org memberships.
+- `POST /auth/login` — Authenticate with email/password (Argon2id); returns access + refresh tokens and org memberships.
 - `POST /auth/register` — Register a customer account under an organization slug.
 - `POST /auth/refresh` — Rotate refresh token (with reuse theft detection).
 - `POST /auth/logout` — Revoke refresh token family.
-- `GET /auth/me` — Get current authenticated user profile & active permissions.
+- `POST /auth/logout-all` — Revoke all active refresh token sessions for the current user.
+- `GET /auth/me` — Get current authenticated user profile, verification status, active role, and permissions.
+- `POST /auth/forgot-password` — Request a single-use password reset token (enumeration-safe).
+- `POST /auth/reset-password` — Reset password using token and revoke all active sessions.
+- `POST /auth/resend-verification` — Issue a single-use email verification token.
+- `POST /auth/verify-email` — Verify email address using token.
+- `GET /auth/sessions` | `DELETE /auth/sessions/{family_id}` — List or revoke active session families.
 
 ### 3.2 Organizations & RBAC (`/organizations`)
 - `GET /organizations/plans` — List subscription plans.

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, enforce_location_scope, require_permissions, require_tenant_id
+from app.api.deps import AuthContext, enforce_location_scope, require_any_permission, require_permissions, require_tenant_id
 from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException
 from app.core.security import sign_qr_token
 from app.db.session import get_db
@@ -226,7 +226,7 @@ async def manual_barrier_open(
 @router.get("/gate/logs", response_model=list[GateAccessLogOut])
 async def list_gate_logs(
     location_id: uuid.UUID | None = None,
-    ctx: AuthContext = Depends(require_permissions("locations:read")),
+    ctx: AuthContext = Depends(require_any_permission("gates:operate", "gates:read")),
     db: AsyncSession = Depends(get_db),
 ):
     org_id = require_tenant_id(ctx)
