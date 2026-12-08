@@ -1,12 +1,13 @@
 # PARKFLOW — Development Status
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-08
 
 ## Completed Tasks
 - [x] Inspected workspace environment (Python 3.12.10, Node v24.22.1 available; Docker not installed locally).
-- [x] Created `PROJECT_REQUIREMENTS.md`, `SYSTEM_ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `DEVELOPMENT_ROADMAP.md`, `SECURITY_PLAN.md`.
+- [x] Created/updated `PROJECT_REQUIREMENTS.md`, `SYSTEM_ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, `DEVELOPMENT_ROADMAP.md`, `SECURITY_PLAN.md` with Mermaid diagrams and risk analysis.
 - [x] Phase 1: Initialized FastAPI backend, React/TypeScript/Vite/Tailwind frontend, Docker Compose, Nginx reverse proxy, and `.env.example`.
 - [x] Phase 2: Implemented all SQLAlchemy 2 models, Alembic migration (`0001_initial_schema` with PostgreSQL `btree_gist` overlap exclusion constraint), and idempotent seed script (`app/db/seed.py`).
+- [x] Added `/health` liveness and `/health/ready` readiness endpoints (verifying DB & Redis connectivity) plus foundation tests in `backend/tests/test_foundation.py`.
 - [x] Phase 3: Implemented Argon2id password hashing, JWT access tokens, rotating refresh tokens with reuse theft detection, 8-role RBAC, rate limiting, and strict `organization_id` tenant isolation.
 - [x] Phase 4: Implemented Parking Locations, Floors, Zones, Slots, Dynamic Pricing Engine, real-time availability search, and Vehicles.
 - [x] Phase 5: Implemented booking lifecycle (`HELD` → `PAYMENT_PENDING` → `RESERVED` → `OCCUPIED` → `COMPLETED`), `FOR UPDATE` double-booking prevention, cryptographic QR ticket issuance, single-use QR entry/exit verification with replay protection, walk-in ticketing, manual barrier overrides, and Celery Beat hold-expiration/no-show tasks.
@@ -24,5 +25,5 @@
 ## Test Results
 - **Alembic Migration**: `alembic upgrade head` succeeded (`0001_initial_schema`).
 - **Seed Script**: `python -m app.db.seed` succeeded (`PARKFLOW seed data created successfully.`).
-- **Backend Pytest (`python -m pytest -v`)**: **5 passed in 23.74s** (`test_health`, `test_auth_refresh_rotation_and_theft_detection`, `test_tenant_isolation_and_rbac`, `test_booking_double_booking_payment_qr_entry_exit_and_replay`, `test_hardware_device_auth_and_sensor`).
+- **Backend Pytest (`python -m pytest -v`)**: **7 passed in 20.99s** (`test_liveness_and_readiness_health_endpoints`, `test_database_tables_and_seed_initialized`, `test_health`, `test_auth_refresh_rotation_and_theft_detection`, `test_tenant_isolation_and_rbac`, `test_booking_double_booking_payment_qr_entry_exit_and_replay`, `test_hardware_device_auth_and_sensor`).
 - **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-DxL51YQl.js` built in 24.52s).

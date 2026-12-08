@@ -21,3 +21,10 @@ class HealthResponse(BaseModel):
     app: str
     environment: str
     timestamp: datetime
+
+
+class ReadinessResponse(BaseModel):
+    status: str
+    database: str
+    redis: str
+    timestamp: datetime
