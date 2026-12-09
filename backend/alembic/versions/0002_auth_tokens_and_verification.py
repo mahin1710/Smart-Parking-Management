@@ -42,3 +42,4 @@ def downgrade() -> None:
     op.drop_index("ix_auth_action_tokens_user_id", table_name="auth_action_tokens")
     op.drop_table("auth_action_tokens")
     op.drop_column("users", "is_email_verified")
+

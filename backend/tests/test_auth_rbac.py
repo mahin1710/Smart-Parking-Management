@@ -172,3 +172,4 @@ async def test_forgot_reset_password_email_verification_and_sessions(client):
     assert logout_all.status_code == 200
     after_logout = await client.post("/api/v1/auth/refresh", json={"refresh_token": new_login["refresh_token"]})
     assert after_logout.status_code == 401
+
