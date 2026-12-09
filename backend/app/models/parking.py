@@ -88,6 +88,9 @@ class ParkingSlot(Base, TimestampMixin, TenantMixin):
     base_hourly_rate: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=Decimal("50.00"))
     occupancy_status: Mapped[str] = mapped_column(String(30), nullable=False, default=OccupancyStatus.VACANT.value)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    pricing_policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("pricing_policies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     sensor_device_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("hardware_devices.id", ondelete="SET NULL"), nullable=True
     )

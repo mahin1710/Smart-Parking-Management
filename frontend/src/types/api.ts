@@ -38,6 +38,7 @@ export interface ParkingLocation {
   longitude: number;
   total_capacity: number;
   is_active: boolean;
+  operating_hours_json?: Record<string, string>;
 }
 
 export interface ParkingFloor {
@@ -145,4 +146,70 @@ export interface GateAccessLog {
   reason: string | null;
   license_plate: string | null;
   created_at: string;
+}
+
+export interface SlotDetail extends ParkingSlot {
+  pricing_policy_id: string | null;
+  sensor_device_id?: string | null;
+  reservation_status: string | null;
+  effective_status: "AVAILABLE" | "RESERVED" | "HELD" | "OCCUPIED" | "INACTIVE";
+  floor_name: string | null;
+  zone_name: string | null;
+  pricing_policy_name: string | null;
+}
+
+export interface PaginatedSlotsResponse {
+  items: SlotDetail[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CategoryItem {
+  code: string;
+  label: string;
+}
+
+export interface ParkingCategories {
+  slot_categories: CategoryItem[];
+  vehicle_categories: CategoryItem[];
+}
+
+export interface PricingPolicy {
+  id: string;
+  organization_id: string;
+  location_id: string | null;
+  name: string;
+  slot_type: string;
+  base_hourly_rate: string;
+  peak_multiplier: string;
+  peak_start_hour: number;
+  peak_end_hour: number;
+  weekend_multiplier: string;
+  daily_max_cap: string | null;
+  overstay_hourly_rate: string;
+  grace_minutes: number;
+  is_active: boolean;
+}
+
+export interface SlotHistory {
+  slot_id: string;
+  slot_number: string;
+  reservations: {
+    id: string;
+    booking_reference: string;
+    status: string;
+    booking_type: string;
+    start_time: string;
+    end_time: string;
+    actual_entry_at: string | null;
+    actual_exit_at: string | null;
+  }[];
+  gate_events: {
+    id: string;
+    action: string;
+    reason: string | null;
+    license_plate: string | null;
+    created_at: string;
+  }[];
 }

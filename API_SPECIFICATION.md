@@ -75,12 +75,13 @@ All `4xx` / `5xx` errors return a consistent JSON structure with a correlation r
 - `GET /organizations/users` | `POST /organizations/users` — List/invite organization members with roles and `assigned_location_ids`.
 
 ### 3.3 Parking Topology, Pricing & Availability (`/parking`)
-- `GET / POST /parking/locations`
+- `GET /parking/categories` — Load parking slot & vehicle categories from backend enums.
+- `GET / POST /parking/locations` & `PATCH /parking/locations/{id}` — Manage locations, operating hours, and availability.
 - `GET /parking/locations/{id}/floors` | `POST /parking/floors`
 - `GET /parking/locations/{id}/zones` | `POST /parking/zones`
-- `GET /parking/locations/{id}/slots` | `POST /parking/slots` | `PATCH /parking/slots/{id}`
+- `GET /parking/locations/{id}/slots` | `GET /parking/locations/{id}/slots/paged` (filtering, sorting, pagination, live `effective_status`) | `POST /parking/slots` | `PATCH /parking/slots/{id}` | `GET /parking/slots/{id}/history`
 - `GET /parking/locations/{id}/availability?start_time=...&end_time=...` — Real-time slot availability.
-- `GET / POST /parking/pricing-policies` & `POST /parking/quote` — Calculate dynamic price quote.
+- `GET / POST /parking/pricing-policies`, `PATCH /parking/pricing-policies/{id}`, & `POST /parking/quote` — Calculate dynamic price quote.
 - `GET / POST /parking/vehicles`
 
 ### 3.4 Reservations & Gate Operations (`/reservations`)

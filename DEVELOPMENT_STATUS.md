@@ -1,6 +1,6 @@
 # PARKFLOW — Development Status
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-09
 
 ## Completed Tasks
 - [x] Inspected workspace environment (Python 3.12.10, Node v24.22.1 available; Docker not installed locally).
@@ -10,7 +10,8 @@
 - [x] Added `/health` liveness and `/health/ready` readiness endpoints (verifying DB & Redis connectivity) plus foundation tests in `backend/tests/test_foundation.py`.
 - [x] Phase 3: Implemented Argon2id password hashing, JWT access tokens, rotating refresh tokens with reuse theft detection, forgot/reset password, email verification, session management (`/auth/sessions`, `/auth/logout-all`), 8-role RBAC, rate limiting, strict `organization_id` tenant isolation, and permission-guarded React routes.
 - [x] Added Alembic migration `0002_auth_tokens_and_verification` (`users.is_email_verified`, `auth_action_tokens`) and tightened RBAC on `/payments`, `/analytics/dashboard`, and `/reservations/gate/logs`.
-- [x] Phase 4: Implemented Parking Locations, Floors, Zones, Slots, Dynamic Pricing Engine, real-time availability search, and Vehicles.
+- [x] Phase 4: Implemented Parking Locations (operating hours & availability), Floors, Zones, Slots (with `pricing_policy_id`, live `effective_status`, pagination/filtering/sorting, slot history), Categories API, Dynamic Pricing Engine, real-time availability search, Vehicles, and interactive 5-color Parking Layout UI (`LocationsPage.tsx`).
+- [x] Added Alembic migration `0003_slot_pricing_policy_fk` (`parking_slots.pricing_policy_id`).
 - [x] Phase 5: Implemented booking lifecycle (`HELD` → `PAYMENT_PENDING` → `RESERVED` → `OCCUPIED` → `COMPLETED`), `FOR UPDATE` double-booking prevention, cryptographic QR ticket issuance, single-use QR entry/exit verification with replay protection, walk-in ticketing, manual barrier overrides, and Celery Beat hold-expiration/no-show tasks.
 - [x] Phase 6: Implemented SSLCommerz payment gateway adapter (with local sandbox mock mode), idempotent initiation, server-side verification, IPN webhook, refund requests/approvals, and WebSocket real-time event streaming.
 - [x] Phase 7: Implemented Hardware Device Registry, device-authenticated heartbeat/sensor/gate-scan endpoints, standalone Python Hardware Simulator (`hardware_simulator/simulator.py`), Dashboard KPIs, CSV revenue export, notifications, and audit logs.
@@ -24,7 +25,7 @@
 - Docker is not installed on the local Windows host, so `docker compose up` could not be executed locally; PostgreSQL-specific `btree_gist` exclusion constraint is conditionally applied in `0001_initial_schema.py` when running on PostgreSQL.
 
 ## Test Results
-- **Alembic Migration**: `alembic upgrade head` succeeded (`0002_auth_tokens_and_verification`).
+- **Alembic Migration**: `alembic upgrade head` succeeded (`0003_slot_pricing_policy_fk`).
 - **Seed Script**: `python -m app.db.seed` succeeded (`PARKFLOW seed data created successfully.`).
-- **Backend Pytest (`python -m pytest -v`)**: **17 passed in 27.75s** across `tests/test_auth_rbac.py`, `tests/test_foundation.py`, and `tests/test_parkflow_e2e.py`.
-- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-C49ls5Sl.js` built in 15.09s).
+- **Backend Pytest (`python -m pytest -v`)**: **18 passed in 24.28s** across `tests/test_auth_rbac.py`, `tests/test_foundation.py`, `tests/test_parking_inventory.py`, and `tests/test_parkflow_e2e.py`.
+- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-CX0p-D-R.js` built in 17.13s).

@@ -21,12 +21,13 @@ All endpoints are prefixed with `/api/v1` (except `/health`).
 - `GET /api/v1/organizations/users` | `POST /api/v1/organizations/users` — List/invite organization members.
 
 ## Parking Topology, Pricing & Availability
-- `GET / POST /api/v1/parking/locations`
+- `GET /api/v1/parking/categories` — Load slot & vehicle categories from backend.
+- `GET / POST /api/v1/parking/locations` | `PATCH /api/v1/parking/locations/{id}` — Manage locations, operating hours, and availability.
 - `GET /api/v1/parking/locations/{id}/floors` | `POST /api/v1/parking/floors`
 - `GET /api/v1/parking/locations/{id}/zones` | `POST /api/v1/parking/zones`
-- `GET /api/v1/parking/locations/{id}/slots` | `POST /api/v1/parking/slots` | `PATCH /api/v1/parking/slots/{id}`
+- `GET /api/v1/parking/locations/{id}/slots` | `GET /api/v1/parking/locations/{id}/slots/paged` | `POST /api/v1/parking/slots` | `PATCH /api/v1/parking/slots/{id}` | `GET /api/v1/parking/slots/{id}/history`
 - `GET /api/v1/parking/locations/{id}/availability` — Real-time slot availability for `[start_time, end_time)`.
-- `GET / POST /api/v1/parking/pricing-policies` & `POST /api/v1/parking/quote`
+- `GET / POST /api/v1/parking/pricing-policies` | `PATCH /api/v1/parking/pricing-policies/{id}` & `POST /api/v1/parking/quote`
 - `GET / POST /api/v1/parking/vehicles`
 
 ## Reservations & Gate Operations

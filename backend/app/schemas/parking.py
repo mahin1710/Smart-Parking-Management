@@ -16,6 +16,18 @@ class LocationCreate(BaseModel):
     operating_hours_json: dict = Field(default_factory=dict)
 
 
+class LocationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=150)
+    address: str | None = Field(default=None, min_length=3, max_length=255)
+    city: str | None = Field(default=None, max_length=100)
+    country: str | None = Field(default=None, max_length=100)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    total_capacity: int | None = Field(default=None, ge=1)
+    is_active: bool | None = None
+    operating_hours_json: dict | None = None
+
+
 class LocationOut(BaseModel):
     id: uuid.UUID
     organization_id: uuid.UUID
@@ -80,13 +92,18 @@ class SlotCreate(BaseModel):
     slot_number: str = Field(min_length=1, max_length=40)
     slot_type: str = "STANDARD"
     base_hourly_rate: Decimal = Field(default=Decimal("50.00"), ge=0)
+    pricing_policy_id: uuid.UUID | None = None
+    sensor_device_id: uuid.UUID | None = None
 
 
 class SlotUpdate(BaseModel):
+    slot_number: str | None = Field(default=None, min_length=1, max_length=40)
     slot_type: str | None = None
     base_hourly_rate: Decimal | None = Field(default=None, ge=0)
     occupancy_status: str | None = None
     is_active: bool | None = None
+    pricing_policy_id: uuid.UUID | None = None
+    sensor_device_id: uuid.UUID | None = None
 
 
 class SlotOut(BaseModel):
@@ -100,9 +117,58 @@ class SlotOut(BaseModel):
     base_hourly_rate: Decimal
     occupancy_status: str
     is_active: bool
+    pricing_policy_id: uuid.UUID | None = None
     sensor_device_id: uuid.UUID | None
 
     model_config = {"from_attributes": True}
+
+
+class SlotDetailOut(SlotOut):
+    reservation_status: str | None = None
+    effective_status: str = "AVAILABLE"
+    floor_name: str | None = None
+    zone_name: str | None = None
+    pricing_policy_name: str | None = None
+
+
+class CategoryItem(BaseModel):
+    code: str
+    label: str
+
+
+class ParkingCategoriesOut(BaseModel):
+    slot_categories: list[CategoryItem]
+    vehicle_categories: list[CategoryItem]
+
+
+class SlotHistoryReservation(BaseModel):
+    id: uuid.UUID
+    booking_reference: str
+    status: str
+    booking_type: str
+    start_time: datetime
+    end_time: datetime
+    actual_entry_at: datetime | None = None
+    actual_exit_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class SlotHistoryGateEvent(BaseModel):
+    id: uuid.UUID
+    action: str
+    reason: str | None = None
+    license_plate: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SlotHistoryOut(BaseModel):
+    slot_id: uuid.UUID
+    slot_number: str
+    reservations: list[SlotHistoryReservation]
+    gate_events: list[SlotHistoryGateEvent]
 
 
 class PricingPolicyCreate(BaseModel):
@@ -117,6 +183,20 @@ class PricingPolicyCreate(BaseModel):
     daily_max_cap: Decimal | None = Field(default=None, ge=0)
     overstay_hourly_rate: Decimal = Field(default=Decimal("80.00"), ge=0)
     grace_minutes: int = Field(default=15, ge=0, le=120)
+
+
+class PricingPolicyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    slot_type: str | None = None
+    base_hourly_rate: Decimal | None = Field(default=None, ge=0)
+    peak_multiplier: Decimal | None = Field(default=None, ge=1)
+    peak_start_hour: int | None = Field(default=None, ge=0, le=23)
+    peak_end_hour: int | None = Field(default=None, ge=0, le=23)
+    weekend_multiplier: Decimal | None = Field(default=None, ge=1)
+    daily_max_cap: Decimal | None = Field(default=None, ge=0)
+    overstay_hourly_rate: Decimal | None = Field(default=None, ge=0)
+    grace_minutes: int | None = Field(default=None, ge=0, le=120)
+    is_active: bool | None = None
 
 
 class PricingPolicyOut(BaseModel):
