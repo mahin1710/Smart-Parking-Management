@@ -164,3 +164,4 @@ async def test_parking_inventory_crud_filtering_sorting_pagination_and_history(c
     hist = await client.get(f"/api/v1/parking/slots/{slot_id}/history", headers=admin_hdrs)
     assert hist.status_code == 200
     assert hist.json()["slot_number"] == "EV-01"
+

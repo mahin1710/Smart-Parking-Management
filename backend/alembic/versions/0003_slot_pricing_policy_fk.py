@@ -32,3 +32,4 @@ def downgrade() -> None:
         batch_op.drop_constraint("fk_parking_slots_pricing_policy_id", type_="foreignkey")
         batch_op.drop_index("ix_parking_slots_pricing_policy_id")
         batch_op.drop_column("pricing_policy_id")
+
