@@ -10,6 +10,7 @@ class HoldReservationRequest(BaseModel):
     vehicle_id: uuid.UUID | None = None
     start_time: datetime
     end_time: datetime
+    idempotency_key: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default=None, max_length=500)
 
 

@@ -15,8 +15,9 @@ from app.models.enums import (
     QRTicketStatus,
     ReservationStatus,
 )
+from app.models.hardware import Notification
 from app.models.organization import Organization
-from app.models.parking import ParkingSlot
+from app.models.parking import ParkingLocation, ParkingSlot
 from app.models.reservation import GateAccessLog, QRTicket, Reservation, Vehicle
 from app.services.audit_service import record_audit
 from app.services.pricing_service import calculate_booking_quote, calculate_overstay_fee
@@ -43,6 +44,7 @@ async def create_slot_hold(
     vehicle_id: uuid.UUID | None,
     start_time: datetime,
     end_time: datetime,
+    idempotency_key: str | None = None,
     notes: str | None = None,
 ) -> Reservation:
     start_utc = start_time if start_time.tzinfo else start_time.replace(tzinfo=timezone.utc)
@@ -50,6 +52,30 @@ async def create_slot_hold(
 
     if end_utc <= start_utc:
         raise BadRequestException("end_time must be after start_time")
+
+    if idempotency_key:
+        existing_idem = (
+            await db.execute(
+                select(Reservation).where(
+                    Reservation.organization_id == organization_id,
+                    Reservation.customer_id == customer_id,
+                    Reservation.idempotency_key == idempotency_key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_idem:
+            return existing_idem
+
+    loc = (
+        await db.execute(
+            select(ParkingLocation).where(
+                ParkingLocation.id == location_id,
+                ParkingLocation.organization_id == organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not loc or not loc.is_active:
+        raise ConflictException("Parking location is not active or available")
 
     # Pessimistic row-level lock on slot to prevent concurrent double booking
     slot = (
@@ -115,9 +141,21 @@ async def create_slot_hold(
         estimated_amount=estimated_amount,
         final_amount=estimated_amount,
         currency=org.currency,
+        idempotency_key=idempotency_key,
         notes=notes,
     )
     db.add(res)
+    await db.flush()
+    db.add(
+        Notification(
+            organization_id=organization_id,
+            user_id=customer_id,
+            title="Parking Slot Held",
+            message=f"Slot {slot.slot_number} held ({res.booking_reference}). Complete payment before hold expires.",
+            category="RESERVATION",
+            metadata_json={"reservation_id": str(res.id), "booking_reference": res.booking_reference},
+        )
+    )
     await db.commit()
     await db.refresh(res)
 
@@ -479,7 +517,11 @@ async def expire_stale_holds(db: AsyncSession) -> int:
     now = datetime.now(timezone.utc)
     result = await db.execute(
         update(Reservation)
-        .where(Reservation.status == ReservationStatus.HELD.value, Reservation.hold_expires_at < now)
+        .where(
+            Reservation.status.in_([ReservationStatus.HELD.value, ReservationStatus.PAYMENT_PENDING.value]),
+            Reservation.hold_expires_at.is_not(None),
+            Reservation.hold_expires_at < now,
+        )
         .values(status=ReservationStatus.EXPIRED.value)
     )
     await db.commit()

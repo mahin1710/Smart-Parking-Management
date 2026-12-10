@@ -48,6 +48,7 @@ class Reservation(Base, TimestampMixin, TenantMixin):
     final_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=Decimal("0.00"))
     overstay_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=Decimal("0.00"))
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="BDT")
+    idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     qr_tickets: Mapped[list["QRTicket"]] = relationship(

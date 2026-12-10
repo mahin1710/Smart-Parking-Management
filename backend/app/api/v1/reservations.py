@@ -1,5 +1,6 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,8 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import AuthContext, enforce_location_scope, require_any_permission, require_permissions, require_tenant_id
 from app.core.exceptions import ConflictException, ForbiddenException, NotFoundException
 from app.core.security import sign_qr_token
+from app.core.websocket import publish_realtime_event
 from app.db.session import get_db
-from app.models.enums import GateAction, QRTicketStatus, ReservationStatus, UserRole
+from app.models.enums import GateAction, PaymentStatus, QRTicketStatus, RefundStatus, ReservationStatus, UserRole
+from app.models.hardware import Notification
+from app.models.organization import Organization
+from app.models.payment import Payment, Refund
 from app.models.reservation import GateAccessLog, QRTicket, Reservation
 from app.schemas.reservation import (
     GateAccessLogOut,
@@ -68,6 +73,7 @@ async def hold_slot(
         vehicle_id=payload.vehicle_id,
         start_time=payload.start_time,
         end_time=payload.end_time,
+        idempotency_key=payload.idempotency_key,
         notes=payload.notes,
     )
 
@@ -112,15 +118,66 @@ async def cancel_reservation(
     if res.status not in (ReservationStatus.HELD.value, ReservationStatus.PAYMENT_PENDING.value, ReservationStatus.RESERVED.value):
         raise ConflictException(f"Cannot cancel reservation in state {res.status}")
 
+    now = datetime.now(timezone.utc)
     res.status = ReservationStatus.CANCELLED.value
     tickets = (await db.execute(select(QRTicket).where(QRTicket.reservation_id == res.id))).scalars().all()
     for t in tickets:
         if t.status == QRTicketStatus.ACTIVE.value:
             t.status = QRTicketStatus.REVOKED.value
-            t.revoked_at = datetime.now(timezone.utc)
+            t.revoked_at = now
             t.revoked_reason = "Reservation cancelled"
+
+    # Configurable cancellation & refund policy from organization settings
+    org = (await db.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
+    org_settings = org.settings_json or {}
+    free_before_mins = int(org_settings.get("cancellation_free_before_minutes", 60))
+    late_refund_pct = Decimal(str(org_settings.get("cancellation_late_refund_pct", 50)))
+
+    succeeded_payment = (
+        await db.execute(
+            select(Payment).where(
+                Payment.reservation_id == res.id,
+                Payment.organization_id == org_id,
+                Payment.status == PaymentStatus.SUCCEEDED.value,
+            )
+        )
+    ).scalar_one_or_none()
+
+    if succeeded_payment:
+        start_utc = res.start_time if res.start_time.tzinfo else res.start_time.replace(tzinfo=timezone.utc)
+        is_free_window = (start_utc - now) >= timedelta(minutes=free_before_mins)
+        refund_pct = Decimal("100") if is_free_window else late_refund_pct
+        refund_amount = (succeeded_payment.amount * refund_pct / Decimal("100")).quantize(Decimal("0.01"))
+        if refund_amount > Decimal("0"):
+            db.add(
+                Refund(
+                    organization_id=org_id,
+                    payment_id=succeeded_payment.id,
+                    reservation_id=res.id,
+                    requested_by_user_id=ctx.user.id,
+                    amount=refund_amount,
+                    reason=f"Customer cancellation ({refund_pct}% policy refund)",
+                    status=RefundStatus.REQUESTED.value,
+                )
+            )
+
+    db.add(
+        Notification(
+            organization_id=org_id,
+            user_id=res.customer_id or ctx.user.id,
+            title="Reservation Cancelled",
+            message=f"Reservation {res.booking_reference} has been cancelled.",
+            category="RESERVATION",
+            metadata_json={"reservation_id": str(res.id), "booking_reference": res.booking_reference},
+        )
+    )
     await db.commit()
     await db.refresh(res)
+    await publish_realtime_event(
+        org_id,
+        "RESERVATION_CANCELLED",
+        {"reservation_id": str(res.id), "slot_id": str(res.slot_id), "location_id": str(res.location_id)},
+    )
     return res
 
 

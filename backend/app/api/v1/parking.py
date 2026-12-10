@@ -446,11 +446,15 @@ async def search_availability(
     start_time: datetime = Query(...),
     end_time: datetime = Query(...),
     slot_type: str | None = None,
+    floor_id: uuid.UUID | None = None,
+    zone_id: uuid.UUID | None = None,
     ctx: AuthContext = Depends(require_permissions("slots:read")),
     db: AsyncSession = Depends(get_db),
 ):
     org_id = require_tenant_id(ctx)
     enforce_location_scope(ctx, location_id)
+    if end_time <= start_time:
+        raise BadRequestException("end_time must be after start_time")
 
     booked_subq = select(Reservation.slot_id).where(
         and_(
@@ -471,6 +475,10 @@ async def search_availability(
     )
     if slot_type:
         stmt = stmt.where(ParkingSlot.slot_type == slot_type)
+    if floor_id:
+        stmt = stmt.where(ParkingSlot.floor_id == floor_id)
+    if zone_id:
+        stmt = stmt.where(ParkingSlot.zone_id == zone_id)
     rows = (await db.execute(stmt.order_by(ParkingSlot.slot_number.asc()))).scalars().all()
     return list(rows)
 
