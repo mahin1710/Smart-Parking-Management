@@ -89,10 +89,11 @@ All `4xx` / `5xx` errors return a consistent JSON structure with a correlation r
 - `POST /reservations/walk-in` — Instant walk-in entry ticket (`OCCUPIED`).
 - `POST /reservations/{id}/cancel` — Cancel reservation & revoke active QR.
 - `GET /reservations/{id}/qr` — Retrieve QR ticket metadata & signed payload.
-- `POST /reservations/gate/verify-entry` — Single-use QR entry verification.
-- `POST /reservations/gate/verify-exit` — Exit verification & overstay calculation.
+- `POST /reservations/gate/verify-entry` — Single-use QR entry verification with HMAC signature check.
+- `POST /reservations/gate/verify-exit` — Exit verification, overstay fee calculation, payment confirmation (`confirm_overstay_payment`), and slot release.
 - `POST /reservations/gate/manual-open` — Audited manual barrier override.
 - `GET /reservations/gate/logs` — Immutable gate access log feed.
+- `GET /reservations/gate/dashboard` — Gate dashboard summary (recent entries, exits, invalid scans, currently parked, active reservations).
 
 ### 3.5 Payments & Refunds (`/payments`)
 - `GET /payments` — Tenant-scoped transaction ledger.

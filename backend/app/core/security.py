@@ -50,6 +50,18 @@ def extract_raw_qr_token(qr_payload: str) -> str:
     return qr_payload
 
 
+def verify_qr_signature(qr_payload: str, organization_id: uuid.UUID, reservation_id: uuid.UUID) -> bool:
+    if not qr_payload.startswith("PFQR."):
+        return True
+    parts = qr_payload.split(".")
+    if len(parts) != 3:
+        return False
+    raw_token, provided_sig = parts[1], parts[2]
+    msg = f"{raw_token}:{organization_id}:{reservation_id}".encode("utf-8")
+    expected_sig = hmac.new(settings.QR_HMAC_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:16]
+    return hmac.compare_digest(provided_sig, expected_sig)
+
+
 def create_access_token(
     user_id: uuid.UUID,
     organization_id: uuid.UUID | None,

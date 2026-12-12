@@ -9,6 +9,7 @@ os.environ["DATABASE_URL"] = TEST_DB_URL
 os.environ["SYNC_DATABASE_URL"] = "sqlite:///./test_parkflow.db"
 os.environ["SSLCOMMERZ_MOCK_MODE"] = "true"
 
+from app.core.rate_limit import _local_buckets  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.db.seed import seed_data  # noqa: E402
@@ -47,6 +48,7 @@ async def test_engine():
 
 @pytest_asyncio.fixture
 async def client(test_engine):
+    _local_buckets.clear()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac

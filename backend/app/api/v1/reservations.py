@@ -13,10 +13,13 @@ from app.db.session import get_db
 from app.models.enums import GateAction, PaymentStatus, QRTicketStatus, RefundStatus, ReservationStatus, UserRole
 from app.models.hardware import Notification
 from app.models.organization import Organization
+from app.models.parking import ParkingSlot
 from app.models.payment import Payment, Refund
 from app.models.reservation import GateAccessLog, QRTicket, Reservation
 from app.schemas.reservation import (
     GateAccessLogOut,
+    GateDashboardOut,
+    GateSessionSummary,
     GateVerifyRequest,
     GateVerifyResponse,
     HoldReservationRequest,
@@ -244,6 +247,9 @@ async def gate_verify_exit(
         operator_user_id=ctx.user.id,
         device_id=payload.device_id,
         license_plate=payload.license_plate,
+        confirm_overstay_payment=payload.confirm_overstay_payment,
+        overstay_payment_method=payload.overstay_payment_method,
+        confirm_slot_clear=payload.confirm_slot_clear,
     )
     return GateVerifyResponse(**result)
 
@@ -293,3 +299,97 @@ async def list_gate_logs(
         stmt = stmt.where(GateAccessLog.location_id == location_id)
     rows = (await db.execute(stmt.order_by(GateAccessLog.created_at.desc()).limit(100))).scalars().all()
     return list(rows)
+
+
+@router.get("/gate/dashboard", response_model=GateDashboardOut)
+async def get_gate_dashboard(
+    location_id: uuid.UUID | None = None,
+    ctx: AuthContext = Depends(require_any_permission("gates:operate", "gates:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    org_id = require_tenant_id(ctx)
+    if location_id:
+        enforce_location_scope(ctx, location_id)
+
+    log_base = select(GateAccessLog).where(GateAccessLog.organization_id == org_id)
+    if location_id:
+        log_base = log_base.where(GateAccessLog.location_id == location_id)
+
+    recent_entries = list(
+        (
+            await db.execute(
+                log_base.where(GateAccessLog.action == GateAction.ENTRY_GRANTED.value)
+                .order_by(GateAccessLog.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    recent_exits = list(
+        (
+            await db.execute(
+                log_base.where(GateAccessLog.action == GateAction.EXIT_GRANTED.value)
+                .order_by(GateAccessLog.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    invalid_scans = list(
+        (
+            await db.execute(
+                log_base.where(GateAccessLog.action.in_([GateAction.ENTRY_DENIED.value, GateAction.EXIT_DENIED.value]))
+                .order_by(GateAccessLog.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    slots_map = {
+        s.id: s.slot_number
+        for s in (await db.execute(select(ParkingSlot).where(ParkingSlot.organization_id == org_id))).scalars().all()
+    }
+
+    res_base = select(Reservation).where(Reservation.organization_id == org_id)
+    if location_id:
+        res_base = res_base.where(Reservation.location_id == location_id)
+
+    parked_rows = (
+        await db.execute(
+            res_base.where(Reservation.status == ReservationStatus.OCCUPIED.value)
+            .order_by(Reservation.actual_entry_at.desc())
+            .limit(50)
+        )
+    ).scalars().all()
+
+    active_rows = (
+        await db.execute(
+            res_base.where(Reservation.status == ReservationStatus.RESERVED.value)
+            .order_by(Reservation.start_time.asc())
+            .limit(50)
+        )
+    ).scalars().all()
+
+    def _to_summary(r: Reservation) -> GateSessionSummary:
+        return GateSessionSummary(
+            reservation_id=r.id,
+            booking_reference=r.booking_reference,
+            slot_id=r.slot_id,
+            slot_number=slots_map.get(r.slot_id),
+            status=r.status,
+            start_time=r.start_time,
+            end_time=r.end_time,
+            actual_entry_at=r.actual_entry_at,
+        )
+
+    return GateDashboardOut(
+        recent_entries=[GateAccessLogOut.model_validate(x) for x in recent_entries],
+        recent_exits=[GateAccessLogOut.model_validate(x) for x in recent_exits],
+        invalid_scans=[GateAccessLogOut.model_validate(x) for x in invalid_scans],
+        currently_parked=[_to_summary(r) for r in parked_rows],
+        active_reservations=[_to_summary(r) for r in active_rows],
+    )

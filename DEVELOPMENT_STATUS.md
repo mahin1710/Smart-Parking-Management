@@ -1,6 +1,6 @@
 # PARKFLOW — Development Status
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-12
 
 ## Completed Tasks
 - [x] Inspected workspace environment (Python 3.12.10, Node v24.22.1 available; Docker not installed locally).
@@ -13,7 +13,7 @@
 - [x] Phase 4: Implemented Parking Locations (operating hours & availability), Floors, Zones, Slots (with `pricing_policy_id`, live `effective_status`, pagination/filtering/sorting, slot history), Categories API, Dynamic Pricing Engine, real-time availability search, Vehicles, and interactive 5-color Parking Layout UI (`LocationsPage.tsx`).
 - [x] Added Alembic migration `0003_slot_pricing_policy_fk` (`parking_slots.pricing_policy_id`).
 - [x] Phase 5: Implemented booking lifecycle (`HELD` → `PAYMENT_PENDING` → `RESERVED` → `OCCUPIED` → `COMPLETED`), `FOR UPDATE` double-booking prevention, booking & checkout idempotency (`0004_reservation_idempotency`), configurable cancellation/refund policy, cryptographic QR ticket issuance, single-use QR entry/exit verification with replay protection, walk-in ticketing, manual barrier overrides, Celery Beat hold-expiration/no-show tasks, and responsive customer discovery/booking UI (`BookParkingPage.tsx` with Leaflet map, date/time pickers, floor/zone/category filters, vehicle registration, booking summary, SSLCommerz checkout, and `ReservationsPage.tsx` with QR viewer & cancellation).
-- [x] Phase 6: Implemented SSLCommerz payment gateway adapter (with local sandbox mock mode), idempotent initiation, server-side verification, IPN webhook, refund requests/approvals, and WebSocket real-time event streaming.
+- [x] Phase 6 (QR Entry/Exit & Gate Console): Implemented HMAC-verified QR ticket entry/exit, overstay exit payment confirmation & slot release, `GET /reservations/gate/dashboard`, printable customer QR tickets, and upgraded `GateConsolePage.tsx` with camera/scanner simulation, live parked/active panels, and invalid-scan feed (software access-control & scanner simulation foundation).
 - [x] Phase 7: Implemented Hardware Device Registry, device-authenticated heartbeat/sensor/gate-scan endpoints, standalone Python Hardware Simulator (`hardware_simulator/simulator.py`), Dashboard KPIs, CSV revenue export, notifications, and audit logs.
 - [x] Phase 8: Implemented complete commercial-grade React + TypeScript SaaS frontend (Dashboard, Leaflet Map & Slot Grid, Book Parking & QR Checkout, Reservations, Gate Operator Console, Payments & Refunds, Hardware & IoT, Reports & Audit, Org & RBAC).
 - [x] Phase 9: Created `README.md`, `INSTALLATION_GUIDE.md`, `DEPLOYMENT_GUIDE.md`, `BUSINESS_IMPLEMENTATION.md`, `API_DOCUMENTATION.md`, and Playwright spec.
@@ -27,5 +27,5 @@
 ## Test Results
 - **Alembic Migration**: `alembic upgrade head` succeeded (`0004_reservation_idempotency`).
 - **Seed Script**: `python -m app.db.seed` succeeded (`PARKFLOW seed data created successfully.`).
-- **Backend Pytest (`python -m pytest -v`)**: **20 passed in 62.73s** across `tests/test_auth_rbac.py`, `tests/test_booking_concurrency.py`, `tests/test_foundation.py`, `tests/test_parking_inventory.py`, and `tests/test_parkflow_e2e.py`.
-- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-DEBG9UUP.js` built in 19.06s).
+- **Backend Pytest (`python -m pytest -v`)**: **21 passed in 69.05s** across `tests/test_auth_rbac.py`, `tests/test_booking_concurrency.py`, `tests/test_foundation.py`, `tests/test_parking_inventory.py`, `tests/test_qr_gate.py`, and `tests/test_parkflow_e2e.py`.
+- **Frontend Build (`npm.cmd run build`)**: `tsc && vite build` succeeded with 0 TypeScript errors (`dist/assets/index-BmO_PJQ9.js` built in 27.50s).

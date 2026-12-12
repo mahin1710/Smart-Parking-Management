@@ -1,9 +1,28 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DoorOpen, QrCode, ShieldAlert } from "lucide-react";
+import { Camera, Car, CheckCircle2, CreditCard, DoorOpen, QrCode, ShieldAlert, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button, Card, Input, Select, StatusBadge } from "@/components/ui";
 import type { GateAccessLog, ParkingLocation, ParkingSlot } from "@/types/api";
+
+interface GateSessionSummary {
+  reservation_id: string;
+  booking_reference: string;
+  slot_id: string;
+  slot_number: string | null;
+  status: string;
+  start_time: string;
+  end_time: string;
+  actual_entry_at: string | null;
+}
+
+interface GateDashboardData {
+  recent_entries: GateAccessLog[];
+  recent_exits: GateAccessLog[];
+  invalid_scans: GateAccessLog[];
+  currently_parked: GateSessionSummary[];
+  active_reservations: GateSessionSummary[];
+}
 
 export function GateConsolePage() {
   const qc = useQueryClient();
@@ -15,6 +34,9 @@ export function GateConsolePage() {
   const [walkInPlate, setWalkInPlate] = useState("");
   const [walkInHours, setWalkInHours] = useState(2);
   const [overrideReason, setOverrideReason] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const { data: locations = [] } = useQuery<ParkingLocation[]>({
     queryKey: ["locations"],
@@ -29,11 +51,17 @@ export function GateConsolePage() {
     queryFn: async () => (await api.get(`/parking/locations/${activeLocId}/slots`)).data,
   });
 
-  const { data: gateLogs = [] } = useQuery<GateAccessLog[]>({
-    queryKey: ["gate-logs", activeLocId],
+  const { data: dashboard } = useQuery<GateDashboardData>({
+    queryKey: ["gate-dashboard", activeLocId],
     enabled: !!activeLocId,
-    queryFn: async () => (await api.get("/reservations/gate/logs", { params: { location_id: activeLocId } })).data,
+    queryFn: async () => (await api.get("/reservations/gate/dashboard", { params: { location_id: activeLocId } })).data,
   });
+
+  const invalidateGate = () => {
+    qc.invalidateQueries({ queryKey: ["gate-logs"] });
+    qc.invalidateQueries({ queryKey: ["gate-dashboard"] });
+    qc.invalidateQueries({ queryKey: ["slots"] });
+  };
 
   const verifyEntry = useMutation({
     mutationFn: async () =>
@@ -46,24 +74,25 @@ export function GateConsolePage() {
       ).data,
     onSuccess: (data) => {
       setScanResult(data);
-      qc.invalidateQueries({ queryKey: ["gate-logs"] });
-      qc.invalidateQueries({ queryKey: ["slots"] });
+      invalidateGate();
     },
   });
 
   const verifyExit = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (confirmOverstayPayment: boolean = false) =>
       (
         await api.post("/reservations/gate/verify-exit", {
           location_id: activeLocId,
           qr_payload: qrPayload,
           license_plate: plate || undefined,
+          confirm_overstay_payment: confirmOverstayPayment,
+          overstay_payment_method: "CASH",
+          confirm_slot_clear: true,
         })
       ).data,
     onSuccess: (data) => {
       setScanResult(data);
-      qc.invalidateQueries({ queryKey: ["gate-logs"] });
-      qc.invalidateQueries({ queryKey: ["slots"] });
+      invalidateGate();
     },
   });
 
@@ -81,11 +110,11 @@ export function GateConsolePage() {
       setScanResult({
         granted: true,
         action: "WALK_IN_ISSUED",
+        booking_reference: data.reservation.booking_reference,
         message: `Walk-in issued (${data.reservation.booking_reference}). QR: ${data.qr_payload}`,
       });
       setWalkInPlate("");
-      qc.invalidateQueries({ queryKey: ["gate-logs"] });
-      qc.invalidateQueries({ queryKey: ["slots"] });
+      invalidateGate();
     },
   });
 
@@ -98,20 +127,69 @@ export function GateConsolePage() {
           license_plate: plate || undefined,
         })
       ).data,
-    onSuccess: () => {
+    onSuccess: (log) => {
       setOverrideReason("");
-      qc.invalidateQueries({ queryKey: ["gate-logs"] });
+      setScanResult({
+        granted: true,
+        action: log.action,
+        message: `Manual override logged by operator (${log.reason}).`,
+      });
+      invalidateGate();
     },
   });
 
-  const vacantSlots = slots.filter((s) => s.occupancy_status === "VACANT");
+  const startCameraScan = async () => {
+    if (cameraActive) {
+      const stream = videoRef.current?.srcObject as MediaStream | null;
+      stream?.getTracks().forEach((t) => t.stop());
+      setCameraActive(false);
+      setCameraStatus(null);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      setCameraActive(true);
+      if (videoRef.current) videoRef.current.srcObject = stream;
+      if ("BarcodeDetector" in window) {
+        setCameraStatus("Camera active — point QR ticket at camera.");
+        const detector = new (window as any).BarcodeDetector({ formats: ["qr_code"] });
+        const tick = async () => {
+          if (!videoRef.current || !videoRef.current.srcObject) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes.length > 0 && codes[0].rawValue) {
+              setQrPayload(codes[0].rawValue);
+              setCameraStatus(`Scanned QR: ${codes[0].rawValue.slice(0, 20)}...`);
+            }
+          } catch {
+            // ignore frame detection error
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      } else {
+        setCameraStatus("Camera stream active. Browser BarcodeDetector unavailable — paste QR token or use USB scanner.");
+      }
+    } catch {
+      setCameraStatus("Camera permission denied or unavailable. Use USB scanner or paste QR token.");
+    }
+  };
+
+  const vacantSlots = slots.filter((s) => s.occupancy_status === "VACANT" && s.is_active);
+  const recentEntries = dashboard?.recent_entries || [];
+  const recentExits = dashboard?.recent_exits || [];
+  const invalidScans = dashboard?.invalid_scans || [];
+  const currentlyParked = dashboard?.currently_parked || [];
+  const activeReservations = dashboard?.active_reservations || [];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Gate Operator Console</h1>
-          <p className="text-sm text-slate-500">QR entry/exit verification, walk-in ticketing, and barrier control</p>
+          <p className="text-sm text-slate-500">
+            Software access-control & scanner simulation — QR entry/exit verification, overstay settlement, and audited overrides
+          </p>
         </div>
         <div className="w-64">
           <Select value={activeLocId} onChange={(e) => setLocationId(e.target.value)}>
@@ -124,30 +202,91 @@ export function GateConsolePage() {
         </div>
       </div>
 
+      {/* KPI Summary Strip */}
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+        <Card className="p-3.5">
+          <div className="text-xs text-slate-500">Recent Entries</div>
+          <div className="mt-1 text-xl font-bold text-emerald-700">{recentEntries.length}</div>
+        </Card>
+        <Card className="p-3.5">
+          <div className="text-xs text-slate-500">Recent Exits</div>
+          <div className="mt-1 text-xl font-bold text-blue-700">{recentExits.length}</div>
+        </Card>
+        <Card className="p-3.5">
+          <div className="text-xs text-slate-500">Invalid Scans</div>
+          <div className="mt-1 text-xl font-bold text-rose-700">{invalidScans.length}</div>
+        </Card>
+        <Card className="p-3.5">
+          <div className="text-xs text-slate-500">Currently Parked</div>
+          <div className="mt-1 text-xl font-bold text-slate-900">{currentlyParked.length}</div>
+        </Card>
+        <Card className="p-3.5">
+          <div className="text-xs text-slate-500">Active Reservations</div>
+          <div className="mt-1 text-xl font-bold text-amber-700">{activeReservations.length}</div>
+        </Card>
+      </div>
+
       {scanResult && (
         <Card
           className={`p-4 border-l-4 ${
-            scanResult.granted ? "border-l-emerald-500 bg-emerald-50/40" : "border-l-rose-500 bg-rose-50/40"
+            scanResult.granted
+              ? "border-l-emerald-500 bg-emerald-50/40"
+              : scanResult.payment_required
+                ? "border-l-amber-500 bg-amber-50/50"
+                : "border-l-rose-500 bg-rose-50/40"
           }`}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-bold text-slate-900">{scanResult.action}</div>
               <div className="mt-0.5 break-all text-xs text-slate-700">{scanResult.message}</div>
+              {(scanResult.booking_reference || scanResult.slot_number || scanResult.vehicle_plate) && (
+                <div className="mt-1.5 flex flex-wrap gap-3 text-xs text-slate-600">
+                  {scanResult.booking_reference && (
+                    <span>Ref: <strong className="font-mono">{scanResult.booking_reference}</strong></span>
+                  )}
+                  {scanResult.slot_number && (
+                    <span>Slot: <strong className="font-mono">{scanResult.slot_number}</strong></span>
+                  )}
+                  {scanResult.vehicle_plate && (
+                    <span>Plate: <strong className="font-mono">{scanResult.vehicle_plate}</strong></span>
+                  )}
+                </div>
+              )}
             </div>
-            <StatusBadge status={scanResult.granted ? "ENTRY_GRANTED" : "ENTRY_DENIED"} />
+            <div className="flex items-center gap-2">
+              {scanResult.payment_required && (
+                <Button size="sm" onClick={() => verifyExit.mutate(true)} disabled={verifyExit.isPending}>
+                  <CreditCard className="h-3.5 w-3.5" />
+                  Confirm Overstay Payment & Exit
+                </Button>
+              )}
+              <StatusBadge status={scanResult.granted ? "ENTRY_GRANTED" : scanResult.payment_required ? "PAYMENT_PENDING" : "ENTRY_DENIED"} />
+            </div>
           </div>
         </Card>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <QrCode className="h-4 w-4 text-blue-600" />
-            QR Ticket Verification
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <QrCode className="h-4 w-4 text-blue-600" />
+              QR Ticket Scanner
+            </div>
+            <Button size="sm" variant="outline" onClick={startCameraScan}>
+              <Camera className="h-3.5 w-3.5" />
+              {cameraActive ? "Stop Camera" : "Camera"}
+            </Button>
           </div>
+          {cameraActive && (
+            <div className="overflow-hidden rounded-lg border border-slate-200 bg-black">
+              <video ref={videoRef} autoPlay playsInline muted className="h-36 w-full object-cover" />
+            </div>
+          )}
+          {cameraStatus && <p className="text-[11px] text-slate-600">{cameraStatus}</p>}
           <Input
-            placeholder="Paste or scan PFQR... token"
+            placeholder="Scan or paste PFQR... token"
             value={qrPayload}
             onChange={(e) => setQrPayload(e.target.value)}
           />
@@ -160,9 +299,19 @@ export function GateConsolePage() {
             <Button onClick={() => verifyEntry.mutate()} disabled={!qrPayload || verifyEntry.isPending}>
               Verify Entry
             </Button>
-            <Button variant="secondary" onClick={() => verifyExit.mutate()} disabled={!qrPayload || verifyExit.isPending}>
+            <Button variant="secondary" onClick={() => verifyExit.mutate(false)} disabled={!qrPayload || verifyExit.isPending}>
               Verify Exit
             </Button>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span>Scanner Simulator:</span>
+            <button
+              type="button"
+              onClick={() => setQrPayload("PFQR.INVALID_SIM_TOKEN.0000000000000000")}
+              className="text-blue-600 hover:underline"
+            >
+              Test Invalid Scan
+            </button>
           </div>
         </Card>
 
@@ -202,7 +351,7 @@ export function GateConsolePage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <ShieldAlert className="h-4 w-4 text-amber-600" />
-            Manual Barrier Override (Audited)
+            Manual Exception Override (Audited)
           </div>
           <Input
             placeholder="Mandatory reason for manual override"
@@ -217,36 +366,123 @@ export function GateConsolePage() {
           >
             Trigger Manual Barrier Open
           </Button>
+          <p className="text-[11px] text-slate-500">
+            All overrides record operator ID, timestamp, and reason in immutable gate & audit logs.
+          </p>
         </Card>
       </div>
 
-      <Card className="overflow-hidden">
-        <div className="border-b border-slate-200 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Gate Access Audit Stream</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-2.5">Timestamp</th>
-                <th className="px-4 py-2.5">Action</th>
-                <th className="px-4 py-2.5">Plate</th>
-                <th className="px-4 py-2.5">Reason</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {gateLogs.map((log) => (
-                <tr key={log.id}>
-                  <td className="px-4 py-2.5 text-slate-500">{new Date(log.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-2.5"><StatusBadge status={log.action} /></td>
-                  <td className="px-4 py-2.5 font-mono">{log.license_plate || "—"}</td>
-                  <td className="px-4 py-2.5 text-slate-700">{log.reason || "—"}</td>
+      {/* Currently Parked & Active Reservations */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3">
+            <Car className="h-4 w-4 text-rose-600" />
+            <h2 className="text-sm font-semibold text-slate-900">Currently Parked Vehicles ({currentlyParked.length})</h2>
+          </div>
+          <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+            {currentlyParked.length === 0 ? (
+              <div className="p-4 text-xs text-slate-500">No vehicles currently inside.</div>
+            ) : (
+              currentlyParked.map((s) => (
+                <div key={s.reservation_id} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                  <div>
+                    <span className="font-mono font-semibold text-slate-900">{s.booking_reference}</span>
+                    <span className="ml-2 text-slate-500">Slot {s.slot_number || "—"}</span>
+                  </div>
+                  <span className="text-slate-500">
+                    Entered {s.actual_entry_at ? new Date(s.actual_entry_at).toLocaleTimeString() : "—"}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+
+        <Card className="overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3">
+            <CheckCircle2 className="h-4 w-4 text-amber-600" />
+            <h2 className="text-sm font-semibold text-slate-900">Active Reservations Awaiting Entry ({activeReservations.length})</h2>
+          </div>
+          <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+            {activeReservations.length === 0 ? (
+              <div className="p-4 text-xs text-slate-500">No upcoming active reservations.</div>
+            ) : (
+              activeReservations.map((s) => (
+                <div key={s.reservation_id} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                  <div>
+                    <span className="font-mono font-semibold text-slate-900">{s.booking_reference}</span>
+                    <span className="ml-2 text-slate-500">Slot {s.slot_number || "—"}</span>
+                  </div>
+                  <span className="text-slate-500">
+                    {new Date(s.start_time).toLocaleTimeString()} – {new Date(s.end_time).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* Recent Entries, Exits, and Invalid Scans */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-200 px-5 py-3">
+            <h2 className="text-sm font-semibold text-slate-900">Recent Entries & Exits</h2>
+          </div>
+          <div className="overflow-x-auto max-h-64 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase">
+                <tr>
+                  <th className="px-4 py-2">Time</th>
+                  <th className="px-4 py-2">Action</th>
+                  <th className="px-4 py-2">Plate</th>
+                  <th className="px-4 py-2">Note</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[...recentEntries, ...recentExits]
+                  .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+                  .slice(0, 15)
+                  .map((log) => (
+                    <tr key={log.id}>
+                      <td className="px-4 py-2 text-slate-500">{new Date(log.created_at).toLocaleTimeString()}</td>
+                      <td className="px-4 py-2"><StatusBadge status={log.action} /></td>
+                      <td className="px-4 py-2 font-mono">{log.license_plate || "—"}</td>
+                      <td className="px-4 py-2 text-slate-700">{log.reason || "—"}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <Card className="overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3">
+            <XCircle className="h-4 w-4 text-rose-600" />
+            <h2 className="text-sm font-semibold text-slate-900">Invalid & Denied Scans ({invalidScans.length})</h2>
+          </div>
+          <div className="overflow-x-auto max-h-64 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase">
+                <tr>
+                  <th className="px-4 py-2">Time</th>
+                  <th className="px-4 py-2">Action</th>
+                  <th className="px-4 py-2">Reason</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {invalidScans.map((log) => (
+                  <tr key={log.id}>
+                    <td className="px-4 py-2 text-slate-500">{new Date(log.created_at).toLocaleTimeString()}</td>
+                    <td className="px-4 py-2"><StatusBadge status={log.action} /></td>
+                    <td className="px-4 py-2 text-rose-700">{log.reason || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

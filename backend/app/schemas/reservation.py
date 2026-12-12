@@ -66,6 +66,9 @@ class GateVerifyRequest(BaseModel):
     qr_payload: str = Field(min_length=8, max_length=256)
     license_plate: str | None = None
     device_id: uuid.UUID | None = None
+    confirm_overstay_payment: bool = False
+    overstay_payment_method: str = "CASH"
+    confirm_slot_clear: bool = True
 
 
 class GateVerifyResponse(BaseModel):
@@ -75,7 +78,11 @@ class GateVerifyResponse(BaseModel):
     reservation_id: uuid.UUID | None = None
     booking_reference: str | None = None
     slot_id: uuid.UUID | None = None
+    slot_number: str | None = None
+    vehicle_plate: str | None = None
     overstay_amount: Decimal = Decimal("0.00")
+    payment_required: bool = False
+    overstay_settled: bool = False
 
 
 class ManualBarrierRequest(BaseModel):
@@ -89,9 +96,29 @@ class GateAccessLogOut(BaseModel):
     id: uuid.UUID
     location_id: uuid.UUID
     reservation_id: uuid.UUID | None
+    operator_user_id: uuid.UUID | None = None
     action: str
     reason: str | None
     license_plate: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class GateSessionSummary(BaseModel):
+    reservation_id: uuid.UUID
+    booking_reference: str
+    slot_id: uuid.UUID
+    slot_number: str | None = None
+    status: str
+    start_time: datetime
+    end_time: datetime
+    actual_entry_at: datetime | None = None
+
+
+class GateDashboardOut(BaseModel):
+    recent_entries: list[GateAccessLogOut]
+    recent_exits: list[GateAccessLogOut]
+    invalid_scans: list[GateAccessLogOut]
+    currently_parked: list[GateSessionSummary]
+    active_reservations: list[GateSessionSummary]

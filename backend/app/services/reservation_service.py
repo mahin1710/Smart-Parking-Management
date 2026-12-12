@@ -6,18 +6,26 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequestException, ConflictException, NotFoundException
-from app.core.security import extract_raw_qr_token, generate_secure_token, hash_token, sign_qr_token
+from app.core.security import (
+    extract_raw_qr_token,
+    generate_secure_token,
+    hash_token,
+    sign_qr_token,
+    verify_qr_signature,
+)
 from app.core.websocket import publish_realtime_event
 from app.models.enums import (
     BookingType,
     GateAction,
     OccupancyStatus,
+    PaymentStatus,
     QRTicketStatus,
     ReservationStatus,
 )
 from app.models.hardware import Notification
 from app.models.organization import Organization
 from app.models.parking import ParkingLocation, ParkingSlot
+from app.models.payment import Payment
 from app.models.reservation import GateAccessLog, QRTicket, Reservation, Vehicle
 from app.services.audit_service import record_audit
 from app.services.pricing_service import calculate_booking_quote, calculate_overstay_fee
@@ -330,6 +338,23 @@ async def verify_qr_entry(
         )
     ).scalar_one()
 
+    if not verify_qr_signature(qr_payload, organization_id, res.id):
+        db.add(
+            GateAccessLog(
+                organization_id=organization_id,
+                location_id=location_id,
+                reservation_id=res.id,
+                qr_ticket_id=ticket.id,
+                device_id=device_id,
+                operator_user_id=operator_user_id,
+                action=GateAction.ENTRY_DENIED.value,
+                reason="Invalid QR HMAC signature",
+                license_plate=license_plate,
+            )
+        )
+        await db.commit()
+        return {"granted": False, "action": GateAction.ENTRY_DENIED.value, "message": "Invalid QR signature"}
+
     if res.location_id != location_id:
         db.add(
             GateAccessLog(
@@ -391,6 +416,10 @@ async def verify_qr_entry(
 
     slot = (await db.execute(select(ParkingSlot).where(ParkingSlot.id == res.slot_id).with_for_update())).scalar_one()
     slot.occupancy_status = OccupancyStatus.OCCUPIED.value
+    veh_plate = license_plate
+    if not veh_plate and res.vehicle_id:
+        veh = (await db.execute(select(Vehicle).where(Vehicle.id == res.vehicle_id))).scalar_one_or_none()
+        veh_plate = veh.license_plate if veh else None
 
     db.add(
         GateAccessLog(
@@ -402,7 +431,7 @@ async def verify_qr_entry(
             operator_user_id=operator_user_id,
             action=GateAction.ENTRY_GRANTED.value,
             reason="Valid QR entry",
-            license_plate=license_plate,
+            license_plate=veh_plate,
         )
     )
     await db.commit()
@@ -419,6 +448,8 @@ async def verify_qr_entry(
         "reservation_id": res.id,
         "booking_reference": res.booking_reference,
         "slot_id": res.slot_id,
+        "slot_number": slot.slot_number,
+        "vehicle_plate": veh_plate,
         "overstay_amount": Decimal("0.00"),
     }
 
@@ -432,6 +463,9 @@ async def verify_qr_exit(
     operator_user_id: uuid.UUID | None = None,
     device_id: uuid.UUID | None = None,
     license_plate: str | None = None,
+    confirm_overstay_payment: bool = False,
+    overstay_payment_method: str = "CASH",
+    confirm_slot_clear: bool = True,
 ) -> dict:
     raw_token = extract_raw_qr_token(qr_payload)
     token_h = hash_token(raw_token)
@@ -464,10 +498,77 @@ async def verify_qr_exit(
     res = (
         await db.execute(select(Reservation).where(Reservation.id == ticket.reservation_id).with_for_update())
     ).scalar_one()
+
+    if not verify_qr_signature(qr_payload, organization_id, res.id):
+        db.add(
+            GateAccessLog(
+                organization_id=organization_id,
+                location_id=location_id,
+                reservation_id=res.id,
+                qr_ticket_id=ticket.id,
+                device_id=device_id,
+                operator_user_id=operator_user_id,
+                action=GateAction.EXIT_DENIED.value,
+                reason="Invalid QR HMAC signature",
+                license_plate=license_plate,
+            )
+        )
+        await db.commit()
+        return {"granted": False, "action": GateAction.EXIT_DENIED.value, "message": "Invalid QR signature"}
+
     slot = (await db.execute(select(ParkingSlot).where(ParkingSlot.id == res.slot_id).with_for_update())).scalar_one()
     org = (await db.execute(select(Organization).where(Organization.id == organization_id))).scalar_one()
+    veh_plate = license_plate
+    if not veh_plate and res.vehicle_id:
+        veh = (await db.execute(select(Vehicle).where(Vehicle.id == res.vehicle_id))).scalar_one_or_none()
+        veh_plate = veh.license_plate if veh else None
 
     overstay = await calculate_overstay_fee(db, organization_id, slot, res.end_time, now, org.grace_period_minutes)
+
+    if overstay > Decimal("0.00") and not confirm_overstay_payment:
+        db.add(
+            GateAccessLog(
+                organization_id=organization_id,
+                location_id=location_id,
+                reservation_id=res.id,
+                qr_ticket_id=ticket.id,
+                device_id=device_id,
+                operator_user_id=operator_user_id,
+                action=GateAction.EXIT_DENIED.value,
+                reason=f"Overstay payment required ({org.currency} {overstay})",
+                license_plate=veh_plate,
+            )
+        )
+        await db.commit()
+        return {
+            "granted": False,
+            "action": "PAYMENT_REQUIRED",
+            "message": f"Overstay charge of {org.currency} {overstay} required before exit.",
+            "reservation_id": res.id,
+            "booking_reference": res.booking_reference,
+            "slot_id": res.slot_id,
+            "slot_number": slot.slot_number,
+            "vehicle_plate": veh_plate,
+            "overstay_amount": overstay,
+            "payment_required": True,
+            "overstay_settled": False,
+        }
+
+    if overstay > Decimal("0.00") and confirm_overstay_payment:
+        db.add(
+            Payment(
+                organization_id=organization_id,
+                reservation_id=res.id,
+                idempotency_key=f"overstay-{res.id}-{secrets.token_hex(4)}",
+                gateway=overstay_payment_method,
+                transaction_id=f"PF-OVS-{secrets.token_hex(5).upper()}",
+                amount=overstay,
+                currency=org.currency,
+                status=PaymentStatus.SUCCEEDED.value,
+                verified_at=now,
+                raw_response_json={"type": "OVERSTAY_EXIT_SETTLEMENT", "method": overstay_payment_method},
+            )
+        )
 
     ticket.status = QRTicketStatus.USED_EXIT.value
     ticket.exited_at = now
@@ -475,7 +576,8 @@ async def verify_qr_exit(
     res.actual_exit_at = now
     res.overstay_amount = overstay
     res.final_amount = res.estimated_amount + overstay
-    slot.occupancy_status = OccupancyStatus.VACANT.value
+    if confirm_slot_clear:
+        slot.occupancy_status = OccupancyStatus.VACANT.value
 
     db.add(
         GateAccessLog(
@@ -487,7 +589,7 @@ async def verify_qr_exit(
             operator_user_id=operator_user_id,
             action=GateAction.EXIT_GRANTED.value,
             reason=f"Exit granted (overstay={overstay})",
-            license_plate=license_plate,
+            license_plate=veh_plate,
         )
     )
     await db.commit()
@@ -509,7 +611,11 @@ async def verify_qr_exit(
         "reservation_id": res.id,
         "booking_reference": res.booking_reference,
         "slot_id": res.slot_id,
+        "slot_number": slot.slot_number,
+        "vehicle_plate": veh_plate,
         "overstay_amount": overstay,
+        "payment_required": False,
+        "overstay_settled": overstay > Decimal("0.00"),
     }
 
 

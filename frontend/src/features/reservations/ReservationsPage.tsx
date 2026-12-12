@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { QrCode, X } from "lucide-react";
+import { QrCode, Printer, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button, Card, EmptyState, StatusBadge } from "@/components/ui";
 import type { Reservation } from "@/types/api";
@@ -136,6 +136,10 @@ export function ReservationsPage() {
             <p className="break-all rounded-lg bg-slate-100 p-2 font-mono text-[11px] text-slate-700">
               {qrModal.payload}
             </p>
+            <Button variant="outline" className="w-full print:hidden" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              Print QR Ticket
+            </Button>
           </Card>
         </div>
       )}
