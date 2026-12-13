@@ -97,10 +97,22 @@ All `4xx` / `5xx` errors return a consistent JSON structure with a correlation r
 
 ### 3.5 Payments & Refunds (`/payments`)
 - `GET /payments` — Tenant-scoped transaction ledger.
-- `POST /payments/initiate` — Idempotent SSLCommerz payment initiation.
+- `POST /payments/initiate` — Idempotent SSLCommerz payment initiation (blocks duplicate payment on already paid reservations).
 - `POST /payments/sslcommerz/verify` — Server-side validation & QR issuance.
-- `POST /payments/sslcommerz/ipn` — SSLCommerz server-to-server IPN webhook.
-- `GET / POST /payments/refunds` & `POST /payments/refunds/{id}/decide` — Refund request & Finance Manager approval.
+- `POST /payments/sslcommerz/callback` — Server-side handler for `success`, `fail`, and `cancel` gateway callbacks (never trusts client redirect without `val_id` validation).
+- `POST /payments/sslcommerz/ipn` — SSLCommerz server-to-server IPN webhook (`/api/v1/payments/sslcommerz/ipn`).
+- `GET /payments/{id}/receipt` — Printable payment receipt.
+- `POST /payments/reconcile` — Reconcile pending payments against gateway/reservation state.
+- `GET /payments/finance-dashboard` — Daily/monthly revenue, transaction counts, pending refunds, location-wise revenue, and gateway breakdown.
+- `GET / POST /payments/refunds` & `POST /payments/refunds/{id}/decide` — Refund request (with duplicate refund prevention) & Finance Manager approval.
+
+#### SSLCommerz Gateway & Webhook Configuration
+Set the following environment variables in `.env`:
+- `SSLCOMMERZ_STORE_ID` & `SSLCOMMERZ_STORE_PASSWD` — SSLCommerz merchant credentials.
+- `SSLCOMMERZ_SANDBOX=true` (uses `https://sandbox.sslcommerz.com`; `false` uses `https://securepay.sslcommerz.com`).
+- `SSLCOMMERZ_MOCK_MODE=false` in live/sandbox integration; `true` for offline deterministic testing.
+- `PAYMENT_CALLBACK_BASE_URL` — Publicly reachable backend base URL for IPN (`<base>/ipn`).
+- `FRONTEND_BASE_URL` — Frontend URL for `success_url`, `fail_url`, and `cancel_url` redirects.
 
 ### 3.6 Hardware, Real-Time & Analytics
 - `GET / POST /hardware/devices` — Device registry.

@@ -68,3 +68,57 @@ class RefundOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class PaymentCallbackRequest(BaseModel):
+    transaction_id: str
+    status: str = Field(pattern="^(success|fail|cancel)$")
+    val_id: str | None = None
+
+
+class PaymentReceiptOut(BaseModel):
+    receipt_number: str
+    payment_id: uuid.UUID
+    transaction_id: str
+    booking_reference: str
+    organization_name: str
+    customer_name: str | None = None
+    customer_email: str | None = None
+    gateway: str
+    amount: Decimal
+    currency: str
+    status: str
+    verified_at: datetime | None
+    created_at: datetime
+
+
+class ReconciliationOut(BaseModel):
+    checked_count: int
+    reconciled_succeeded: int
+    marked_failed: int
+    details: list[dict]
+
+
+class LocationRevenueItem(BaseModel):
+    location_id: uuid.UUID
+    location_name: str
+    revenue: Decimal
+    transaction_count: int
+
+
+class GatewayBreakdownItem(BaseModel):
+    gateway: str
+    count: int
+    amount: Decimal
+
+
+class FinanceDashboardOut(BaseModel):
+    currency: str
+    daily_revenue: Decimal
+    monthly_revenue: Decimal
+    total_transactions: int
+    successful_payments: int
+    failed_payments: int
+    pending_refunds: int
+    location_wise_revenue: list[LocationRevenueItem]
+    payment_method_breakdown: list[GatewayBreakdownItem]

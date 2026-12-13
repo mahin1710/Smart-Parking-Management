@@ -225,13 +225,25 @@ class PriceQuoteRequest(BaseModel):
     end_time: datetime
 
 
+class PriceLineItem(BaseModel):
+    label: str
+    amount: Decimal
+
+
 class PriceQuoteResponse(BaseModel):
     slot_id: uuid.UUID
     duration_hours: Decimal
     base_rate: Decimal
+    base_charge: Decimal = Decimal("0.00")
+    peak_surcharge: Decimal = Decimal("0.00")
+    weekend_surcharge: Decimal = Decimal("0.00")
+    ev_charging_fee: Decimal = Decimal("0.00")
+    service_fee: Decimal = Decimal("0.00")
+    tax_amount: Decimal = Decimal("0.00")
     estimated_amount: Decimal
     currency: str = "BDT"
     applied_policy_name: str | None = None
+    line_items: list[PriceLineItem] = []
 
 
 class VehicleCreate(BaseModel):

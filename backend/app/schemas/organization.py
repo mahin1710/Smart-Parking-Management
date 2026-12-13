@@ -36,6 +36,7 @@ class OrganizationUpdate(BaseModel):
     hold_ttl_minutes: int | None = Field(default=None, ge=1, le=60)
     grace_period_minutes: int | None = Field(default=None, ge=0, le=120)
     no_show_minutes: int | None = Field(default=None, ge=5, le=480)
+    settings_json: dict | None = None
 
 
 class OrganizationOut(BaseModel):
@@ -49,6 +50,7 @@ class OrganizationOut(BaseModel):
     hold_ttl_minutes: int
     grace_period_minutes: int
     no_show_minutes: int
+    settings_json: dict = {}
 
     model_config = {"from_attributes": True}
 

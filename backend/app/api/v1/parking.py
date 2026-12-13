@@ -40,7 +40,7 @@ from app.schemas.parking import (
     ZoneCreate,
     ZoneOut,
 )
-from app.services.pricing_service import calculate_booking_quote
+from app.services.pricing_service import calculate_itemized_quote
 
 router = APIRouter(prefix="/parking", tags=["Parking Topology & Pricing"])
 
@@ -548,16 +548,10 @@ async def get_price_quote(
     ).scalar_one_or_none()
     if not slot:
         raise NotFoundException("Slot not found")
-    hours, amount, policy_name = await calculate_booking_quote(
+    quote = await calculate_itemized_quote(
         db, org_id, slot, payload.start_time, payload.end_time
     )
-    return PriceQuoteResponse(
-        slot_id=slot.id,
-        duration_hours=hours,
-        base_rate=slot.base_hourly_rate,
-        estimated_amount=amount,
-        applied_policy_name=policy_name,
-    )
+    return PriceQuoteResponse(slot_id=slot.id, **quote)
 
 
 @router.get("/vehicles", response_model=list[VehicleOut])

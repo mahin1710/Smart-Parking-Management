@@ -1,18 +1,30 @@
 import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, require_any_permission, require_permissions, require_tenant_id
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.rate_limit import check_rate_limit
 from app.db.session import get_db
-from app.models.enums import UserRole
+from app.models.auth import User
+from app.models.enums import PaymentStatus, RefundStatus, UserRole
+from app.models.organization import Organization
+from app.models.parking import ParkingLocation
 from app.models.payment import Payment, Refund
 from app.models.reservation import Reservation
 from app.schemas.payment import (
+    FinanceDashboardOut,
+    GatewayBreakdownItem,
+    LocationRevenueItem,
+    PaymentCallbackRequest,
     PaymentInitiateRequest,
     PaymentInitiateResponse,
     PaymentOut,
+    PaymentReceiptOut,
+    ReconciliationOut,
     RefundDecisionRequest,
     RefundOut,
     RefundRequestCreate,
@@ -20,7 +32,9 @@ from app.schemas.payment import (
 )
 from app.services.payment_service import (
     decide_refund,
+    handle_gateway_callback,
     initiate_reservation_payment,
+    reconcile_pending_payments,
     request_refund,
     verify_and_complete_payment,
 )
@@ -137,4 +151,142 @@ async def decide_refund_request(
         refund_id=refund_id,
         approve=payload.approve,
         gateway_refund_ref=payload.gateway_refund_ref,
+    )
+
+
+@router.post("/sslcommerz/callback")
+async def sslcommerz_callback(
+    payload: PaymentCallbackRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    result = await handle_gateway_callback(
+        db,
+        transaction_id=payload.transaction_id,
+        status=payload.status,
+        val_id=payload.val_id,
+    )
+    return {
+        "payment": PaymentOut.model_validate(result["payment"]),
+        "qr_payload": result["qr_payload"],
+        "already_processed": result["already_processed"],
+    }
+
+
+@router.get("/{payment_id}/receipt", response_model=PaymentReceiptOut)
+async def get_payment_receipt(
+    payment_id: uuid.UUID,
+    ctx: AuthContext = Depends(require_any_permission("payments:read", "payments:read_own")),
+    db: AsyncSession = Depends(get_db),
+):
+    org_id = require_tenant_id(ctx)
+    payment = (
+        await db.execute(
+            select(Payment).where(Payment.id == payment_id, Payment.organization_id == org_id)
+        )
+    ).scalar_one_or_none()
+    if not payment:
+        raise NotFoundException("Payment not found")
+
+    res = (await db.execute(select(Reservation).where(Reservation.id == payment.reservation_id))).scalar_one()
+    if ctx.role == UserRole.CUSTOMER.value and res.customer_id != ctx.user.id:
+        raise ForbiddenException("Cannot access another customer's receipt")
+
+    org = (await db.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
+    cust = (
+        (await db.execute(select(User).where(User.id == res.customer_id))).scalar_one_or_none()
+        if res.customer_id
+        else None
+    )
+    return PaymentReceiptOut(
+        receipt_number=f"RCP-{payment.transaction_id}",
+        payment_id=payment.id,
+        transaction_id=payment.transaction_id,
+        booking_reference=res.booking_reference,
+        organization_name=org.name,
+        customer_name=cust.full_name if cust else "Walk-in Customer",
+        customer_email=cust.email if cust else None,
+        gateway=payment.gateway,
+        amount=payment.amount,
+        currency=payment.currency,
+        status=payment.status,
+        verified_at=payment.verified_at,
+        created_at=payment.created_at,
+    )
+
+
+@router.post("/reconcile", response_model=ReconciliationOut)
+async def reconcile_payments(
+    ctx: AuthContext = Depends(require_permissions("refunds:approve")),
+    db: AsyncSession = Depends(get_db),
+):
+    org_id = require_tenant_id(ctx)
+    result = await reconcile_pending_payments(db, organization_id=org_id, actor_user_id=ctx.user.id)
+    return ReconciliationOut(**result)
+
+
+@router.get("/finance-dashboard", response_model=FinanceDashboardOut)
+async def get_finance_dashboard(
+    ctx: AuthContext = Depends(require_permissions("analytics:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    org_id = require_tenant_id(ctx)
+    org = (await db.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    payments = (await db.execute(select(Payment).where(Payment.organization_id == org_id))).scalars().all()
+    refunds = (await db.execute(select(Refund).where(Refund.organization_id == org_id))).scalars().all()
+    locations = {
+        loc.id: loc.name
+        for loc in (await db.execute(select(ParkingLocation).where(ParkingLocation.organization_id == org_id))).scalars().all()
+    }
+    res_locs = {
+        r.id: r.location_id
+        for r in (await db.execute(select(Reservation).where(Reservation.organization_id == org_id))).scalars().all()
+    }
+
+    daily_rev = Decimal("0.00")
+    monthly_rev = Decimal("0.00")
+    succeeded_count = 0
+    failed_count = 0
+    loc_totals: dict[uuid.UUID, dict] = {}
+    gw_totals: dict[str, dict] = {}
+
+    for p in payments:
+        created = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=timezone.utc)
+        if p.status in (PaymentStatus.SUCCEEDED.value, PaymentStatus.PARTIALLY_REFUNDED.value):
+            succeeded_count += 1
+            if created >= today_start:
+                daily_rev += p.amount
+            if created >= month_start:
+                monthly_rev += p.amount
+
+            loc_id = res_locs.get(p.reservation_id)
+            if loc_id:
+                entry = loc_totals.setdefault(
+                    loc_id,
+                    {"location_id": loc_id, "location_name": locations.get(loc_id, "Unknown"), "revenue": Decimal("0.00"), "transaction_count": 0},
+                )
+                entry["revenue"] += p.amount
+                entry["transaction_count"] += 1
+
+            gw = gw_totals.setdefault(p.gateway, {"gateway": p.gateway, "count": 0, "amount": Decimal("0.00")})
+            gw["count"] += 1
+            gw["amount"] += p.amount
+        elif p.status in (PaymentStatus.FAILED.value, PaymentStatus.CANCELLED.value):
+            failed_count += 1
+
+    pending_refunds = sum(1 for r in refunds if r.status == RefundStatus.REQUESTED.value)
+
+    return FinanceDashboardOut(
+        currency=org.currency,
+        daily_revenue=daily_rev,
+        monthly_revenue=monthly_rev,
+        total_transactions=len(payments),
+        successful_payments=succeeded_count,
+        failed_payments=failed_count,
+        pending_refunds=pending_refunds,
+        location_wise_revenue=[LocationRevenueItem(**v) for v in loc_totals.values()],
+        payment_method_breakdown=[GatewayBreakdownItem(**v) for v in gw_totals.values()],
     )
