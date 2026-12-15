@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, TenantMixin, TimestampMixin, utcnow
 from app.models.enums import HardwareDeviceStatus
@@ -34,8 +34,27 @@ class Notification(Base, TenantMixin):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(40), nullable=False, default="INFO")
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    email_status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
+class NotificationPreference(Base, TimestampMixin, TenantMixin):
+    __tablename__ = "notification_preferences"
+    __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_org_user_notif_pref"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    in_app_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    email_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    booking_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    payment_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    gate_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    system_alerts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class AuditLog(Base):

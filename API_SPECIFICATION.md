@@ -117,8 +117,11 @@ Set the following environment variables in `.env`:
 ### 3.6 Hardware, Real-Time & Analytics
 - `GET / POST /hardware/devices` — Device registry.
 - `POST /hardware/heartbeat` | `/hardware/sensor-event` | `/hardware/gate-scan` — Device-authenticated endpoints.
-- `WS /ws/{organization_id}?token=<JWT>` — Real-time organization event stream.
-- `GET /analytics/dashboard` | `/analytics/revenue-export` | `/analytics/notifications` | `/analytics/audit-logs`
+- `WS /ws/{organization_id}?token=<JWT>` — Real-time organization event stream (Redis Pub/Sub fan-out, tenant & JWT verified, PII stripped).
+- `GET /analytics/dashboard` — Real-time dashboard metrics (total, available, reserved, occupied, held slots, currently parked, today's reservations & revenue, entry/exit counts).
+- `GET /analytics/revenue-export` | `GET /analytics/audit-logs`
+- `GET /analytics/notifications` | `PATCH /analytics/notifications/{id}/read` | `POST /analytics/notifications/read-all`
+- `GET / PATCH /analytics/notifications/preferences` | `POST /analytics/notifications/retry-emails`
 
 ---
 

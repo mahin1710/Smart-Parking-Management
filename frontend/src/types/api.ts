@@ -129,11 +129,19 @@ export interface HardwareDevice {
 export interface DashboardStats {
   total_locations: number;
   total_slots: number;
+  available_slots: number;
+  reserved_slots: number;
   occupied_slots: number;
+  held_slots: number;
   vacant_slots: number;
   occupancy_rate_pct: number;
   active_reservations: number;
+  currently_parked_vehicles: number;
+  todays_reservations: number;
+  todays_revenue: string;
   total_revenue: string;
+  recent_entries_count: number;
+  recent_exits_count: number;
   currency: string;
   online_devices: number;
 }

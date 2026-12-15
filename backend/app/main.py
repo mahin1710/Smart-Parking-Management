@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+import asyncio
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,11 +10,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.core.websocket import redis_pubsub_listener
 from app.db.session import get_db
 from app.schemas.common import HealthResponse, ReadinessResponse
 
 settings = get_settings()
 setup_logging("INFO")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(redis_pubsub_listener())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 
 app = FastAPI(
     title=f"{settings.APP_NAME} Smart Parking SaaS API",
@@ -20,6 +37,7 @@ app = FastAPI(
     description="Commercial Multi-Tenant Smart Parking Management Platform API",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

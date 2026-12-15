@@ -73,21 +73,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const wsBase = (import.meta.env.VITE_WS_BASE_URL || "ws://localhost:8000/api/v1").replace(/^http/, "ws");
-    const url = `${wsBase}/ws/${activeOrganizationId}?token=${encodeURIComponent(session.access_token)}`;
-    const ws = new WebSocket(url);
+    let stopped = false;
+    let ws: WebSocket | null = null;
+    let retryMs = 1500;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    ws.onopen = () => setWsConnected(true);
-    ws.onclose = () => setWsConnected(false);
-    ws.onmessage = () => {
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["slots"] });
-      queryClient.invalidateQueries({ queryKey: ["reservations"] });
-      queryClient.invalidateQueries({ queryKey: ["gate-logs"] });
+    const connect = () => {
+      if (stopped) return;
+      const latestSession = getStoredSession();
+      const token = latestSession?.access_token;
+      if (!token) return;
+
+      const wsBase = (import.meta.env.VITE_WS_BASE_URL || "ws://localhost:8000/api/v1").replace(/^http/, "ws");
+      const url = `${wsBase}/ws/${activeOrganizationId}?token=${encodeURIComponent(token)}`;
+      ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        setWsConnected(true);
+        retryMs = 1500;
+      };
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (!stopped) {
+          timer = setTimeout(connect, retryMs);
+          retryMs = Math.min(retryMs * 2, 30_000);
+        }
+      };
+      ws.onerror = () => {
+        ws?.close();
+      };
+      ws.onmessage = () => {
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        queryClient.invalidateQueries({ queryKey: ["slots"] });
+        queryClient.invalidateQueries({ queryKey: ["slots-paged"] });
+        queryClient.invalidateQueries({ queryKey: ["reservations"] });
+        queryClient.invalidateQueries({ queryKey: ["gate-logs"] });
+        queryClient.invalidateQueries({ queryKey: ["gate-dashboard"] });
+        queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      };
     };
 
+    connect();
+
     return () => {
-      ws.close();
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      ws?.close();
     };
   }, [user, activeOrganizationId, queryClient]);
 

@@ -409,8 +409,28 @@ async def verify_qr_entry(
         await db.commit()
         return {"granted": False, "action": GateAction.ENTRY_DENIED.value, "message": "QR ticket expired or not yet valid"}
 
-    ticket.status = QRTicketStatus.USED_ENTRY.value
-    ticket.entered_at = now
+    upd = await db.execute(
+        update(QRTicket)
+        .where(QRTicket.id == ticket.id, QRTicket.status == QRTicketStatus.ACTIVE.value)
+        .values(status=QRTicketStatus.USED_ENTRY.value, entered_at=now)
+    )
+    if (upd.rowcount or 0) == 0:
+        db.add(
+            GateAccessLog(
+                organization_id=organization_id,
+                location_id=location_id,
+                reservation_id=res.id,
+                qr_ticket_id=ticket.id,
+                device_id=device_id,
+                operator_user_id=operator_user_id,
+                action=GateAction.ENTRY_DENIED.value,
+                reason="Concurrent duplicate QR scan",
+                license_plate=license_plate,
+            )
+        )
+        await db.commit()
+        return {"granted": False, "action": GateAction.ENTRY_DENIED.value, "message": "QR ticket already used"}
+
     res.status = ReservationStatus.OCCUPIED.value
     res.actual_entry_at = now
 
