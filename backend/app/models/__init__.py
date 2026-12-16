@@ -1,5 +1,12 @@
 from app.models.auth import AuthActionToken, OrganizationMembership, RefreshToken, User
-from app.models.hardware import AuditLog, HardwareDevice, Notification, NotificationPreference
+from app.models.hardware import (
+    AuditLog,
+    HardwareCommand,
+    HardwareDevice,
+    HardwareEvent,
+    Notification,
+    NotificationPreference,
+)
 from app.models.organization import Organization, SubscriptionPlan
 from app.models.parking import (
     ParkingFloor,
@@ -30,6 +37,8 @@ __all__ = [
     "Payment",
     "Refund",
     "HardwareDevice",
+    "HardwareCommand",
+    "HardwareEvent",
     "Notification",
     "NotificationPreference",
     "AuditLog",

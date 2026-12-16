@@ -94,8 +94,17 @@ class HardwareDeviceType(str, Enum):
     QR_SCANNER = "QR_SCANNER"
     BARRIER_GATE = "BARRIER_GATE"
     PARKING_SENSOR = "PARKING_SENSOR"
+    ULTRASONIC_SENSOR = "ULTRASONIC_SENSOR"
+    MAGNETIC_SENSOR = "MAGNETIC_SENSOR"
     IOT_GATEWAY = "IOT_GATEWAY"
     MQTT_BRIDGE = "MQTT_BRIDGE"
+
+
+class HardwareCommandStatus(str, Enum):
+    PENDING = "PENDING"
+    ACKNOWLEDGED = "ACKNOWLEDGED"
+    FAILED = "FAILED"
+    TIMED_OUT = "TIMED_OUT"
 
 
 class HardwareDeviceStatus(str, Enum):
