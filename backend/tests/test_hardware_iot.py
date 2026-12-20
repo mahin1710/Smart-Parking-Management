@@ -135,3 +135,4 @@ async def test_hardware_iot_commands_replay_protection_reconciliation_and_discon
     mqtt_sig = mqtt_adapter.sign_payload(dev_secret, {"ok": True}, "123", "n1")
     assert http_sig == mqtt_sig
     assert mqtt_adapter.command_topic("org1", "loc1", dev_code) == f"parkflow/org1/loc1/{dev_code}/commands"
+

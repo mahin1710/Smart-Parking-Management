@@ -63,3 +63,4 @@ def downgrade() -> None:
     op.drop_index("ix_hardware_commands_device", table_name="hardware_commands")
     op.drop_index("ix_hardware_commands_org", table_name="hardware_commands")
     op.drop_table("hardware_commands")
+

@@ -105,3 +105,4 @@ def get_device_adapter(device_type: str) -> DeviceAdapterInterface:
     if device_type == "MQTT_BRIDGE":
         return MQTTDeviceAdapter()
     return HTTPDeviceAdapter()
+

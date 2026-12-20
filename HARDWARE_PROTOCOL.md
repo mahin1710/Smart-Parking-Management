@@ -54,3 +54,4 @@ python simulator.py departure --slot-id <SLOT_UUID>
 python simulator.py disconnect
 python simulator.py full-flow --slot-id <SLOT_UUID> --qr <PFQR_PAYLOAD>
 ```
+
