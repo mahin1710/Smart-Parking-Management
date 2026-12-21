@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import List
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +44,17 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV.lower() == "production":
+            if self.SECRET_KEY.startswith("dev-") or len(self.SECRET_KEY) < 32:
+                raise ValueError("Production SECRET_KEY must be a strong non-default secret (>= 32 chars)")
+            if self.QR_HMAC_SECRET.startswith("dev-") or len(self.QR_HMAC_SECRET) < 32:
+                raise ValueError("Production QR_HMAC_SECRET must be a strong non-default secret (>= 32 chars)")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be false in production")
+        return self
 
 
 @lru_cache
