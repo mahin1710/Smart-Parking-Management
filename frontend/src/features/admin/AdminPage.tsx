@@ -1,13 +1,15 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Button, Card, Input, Select, StatusBadge } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { Button, Card, Input, Select, Skeleton, StatusBadge } from "@/components/ui";
 
 export function AdminPage() {
   const qc = useQueryClient();
+  const { toast } = useToast();
   const [form, setForm] = useState({ email: "", password: "", full_name: "", role: "GATE_OPERATOR" });
 
-  const { data: org } = useQuery<any>({
+  const { data: org, isLoading: orgLoading } = useQuery<any>({
     queryKey: ["current-org"],
     queryFn: async () => (await api.get("/organizations/current")).data,
   });
@@ -22,17 +24,23 @@ export function AdminPage() {
     onSuccess: () => {
       setForm({ email: "", password: "", full_name: "", role: "GATE_OPERATOR" });
       qc.invalidateQueries({ queryKey: ["org-users"] });
+      toast({ type: "success", title: "Staff member invited" });
+    },
+    onError: (err: any) => {
+      toast({ type: "error", title: "Invite failed", description: err.response?.data?.detail?.message || "Check fields" });
     },
   });
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Organization & RBAC</h1>
-        <p className="text-sm text-slate-500">Manage tenant settings, staff roles, and operational policies</p>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">Organization & RBAC</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Manage tenant settings, staff roles, and operational policies</p>
       </div>
 
-      {org && (
+      {orgLoading ? (
+        <Card className="p-5"><Skeleton className="h-12 w-full" /></Card>
+      ) : org && (
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-slate-900 mb-3">Organization Profile</h2>
           <div className="grid gap-4 sm:grid-cols-4 text-xs">
