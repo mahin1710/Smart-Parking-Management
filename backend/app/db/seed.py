@@ -8,8 +8,10 @@ from app.db.session import AsyncSessionLocal
 from app.models.auth import OrganizationMembership, User
 from app.models.enums import (
     BookingType,
+    BusinessVerificationStatus,
     HardwareDeviceStatus,
     HardwareDeviceType,
+    InvoiceStatus,
     OccupancyStatus,
     OrganizationStatus,
     PaymentGateway,
@@ -17,10 +19,11 @@ from app.models.enums import (
     QRTicketStatus,
     ReservationStatus,
     SlotType,
+    SubscriptionStatus,
     UserRole,
 )
 from app.models.hardware import AuditLog, HardwareDevice, Notification
-from app.models.organization import Organization, SubscriptionPlan
+from app.models.organization import Organization, Subscription, SubscriptionInvoice, SubscriptionPlan
 from app.models.parking import (
     ParkingFloor,
     ParkingLocation,
@@ -39,15 +42,35 @@ async def seed_data() -> None:
             print("Seed data already exists. Skipping.")
             return
 
-        # 1. Subscription Plans
+        now_utc = datetime.now(timezone.utc)
+
+        # 1. Subscription Plans (configurable SaaS examples)
         starter = SubscriptionPlan(
             name="Starter",
             code="STARTER",
-            monthly_price=Decimal("4900.00"),
-            max_locations=2,
-            max_slots=100,
-            max_devices=6,
-            features_json={"sslcommerz": True, "websockets": True, "analytics": "basic"},
+            monthly_price=Decimal("2900.00"),
+            max_locations=1,
+            max_slots=50,
+            max_staff=3,
+            max_devices=4,
+            trial_days=14,
+            features_json={"reporting": "basic", "sslcommerz": True, "websockets": True},
+        )
+        business = SubscriptionPlan(
+            name="Business",
+            code="BUSINESS",
+            monthly_price=Decimal("7900.00"),
+            max_locations=5,
+            max_slots=500,
+            max_staff=20,
+            max_devices=25,
+            trial_days=14,
+            features_json={
+                "reporting": "advanced",
+                "qr_ticket_management": True,
+                "sslcommerz": True,
+                "websockets": True,
+            },
         )
         enterprise = SubscriptionPlan(
             name="Enterprise",
@@ -55,10 +78,20 @@ async def seed_data() -> None:
             monthly_price=Decimal("19900.00"),
             max_locations=25,
             max_slots=5000,
+            max_staff=100,
             max_devices=200,
-            features_json={"sslcommerz": True, "websockets": True, "analytics": "advanced", "iot": True},
+            trial_days=14,
+            features_json={
+                "reporting": "advanced_analytics",
+                "qr_ticket_management": True,
+                "hardware_integrations": True,
+                "priority_support": True,
+                "custom_config": True,
+                "sslcommerz": True,
+                "websockets": True,
+            },
         )
-        db.add_all([starter, enterprise])
+        db.add_all([starter, business, enterprise])
         await db.flush()
 
         # 2. Organizations (Multi-Tenant)
@@ -72,19 +105,92 @@ async def seed_data() -> None:
             hold_ttl_minutes=10,
             grace_period_minutes=15,
             no_show_minutes=60,
+            legal_name="Dhaka Metro Parking Services Ltd.",
+            registration_number="REG-DHK-2024-8812",
+            tax_id="TIN-992837461",
+            contact_email="billing@dhakametropark.com",
+            contact_phone="+8801711000100",
+            address="Plot 14, Gulshan Avenue, Dhaka 1212",
+            city="Dhaka",
+            country="Bangladesh",
+            verification_status=BusinessVerificationStatus.VERIFIED.value,
+            verified_at=now_utc - timedelta(days=30),
         )
         org_chittagong = Organization(
             name="Port City Mall Parking",
             slug="port-city-mall",
-            plan_id=starter.id,
+            plan_id=business.id,
             status=OrganizationStatus.ACTIVE.value,
             timezone="Asia/Dhaka",
             currency="BDT",
             hold_ttl_minutes=10,
             grace_period_minutes=15,
             no_show_minutes=45,
+            legal_name="Port City Mall Operations Ltd.",
+            registration_number="REG-CTG-2025-1140",
+            tax_id="TIN-774829102",
+            contact_email="ops@portcitymall.com",
+            contact_phone="+8801811000200",
+            address="GEC Circle, Nasirabad, Chattogram",
+            city="Chattogram",
+            country="Bangladesh",
+            verification_status=BusinessVerificationStatus.VERIFIED.value,
+            verified_at=now_utc - timedelta(days=15),
         )
         db.add_all([org_dhaka, org_chittagong])
+        await db.flush()
+
+        # 2b. Active Subscriptions & Initial Invoices
+        sub_dhaka = Subscription(
+            organization_id=org_dhaka.id,
+            plan_id=enterprise.id,
+            status=SubscriptionStatus.ACTIVE.value,
+            current_period_start=now_utc - timedelta(days=10),
+            current_period_end=now_utc + timedelta(days=20),
+            auto_renew=True,
+        )
+        sub_ctg = Subscription(
+            organization_id=org_chittagong.id,
+            plan_id=business.id,
+            status=SubscriptionStatus.ACTIVE.value,
+            current_period_start=now_utc - timedelta(days=5),
+            current_period_end=now_utc + timedelta(days=25),
+            auto_renew=True,
+        )
+        db.add_all([sub_dhaka, sub_ctg])
+        await db.flush()
+
+        inv_dhaka = SubscriptionInvoice(
+            organization_id=org_dhaka.id,
+            subscription_id=sub_dhaka.id,
+            plan_id=enterprise.id,
+            invoice_number="INV-DHK-2026-0001",
+            amount=enterprise.monthly_price,
+            currency="BDT",
+            status=InvoiceStatus.PAID.value,
+            billing_period_start=sub_dhaka.current_period_start,
+            billing_period_end=sub_dhaka.current_period_end,
+            due_at=sub_dhaka.current_period_start + timedelta(days=7),
+            paid_at=sub_dhaka.current_period_start,
+            gateway_ref="SSL-SUB-DHK-001",
+            notes="Initial Enterprise monthly subscription",
+        )
+        inv_ctg = SubscriptionInvoice(
+            organization_id=org_chittagong.id,
+            subscription_id=sub_ctg.id,
+            plan_id=business.id,
+            invoice_number="INV-CTG-2026-0001",
+            amount=business.monthly_price,
+            currency="BDT",
+            status=InvoiceStatus.PAID.value,
+            billing_period_start=sub_ctg.current_period_start,
+            billing_period_end=sub_ctg.current_period_end,
+            due_at=sub_ctg.current_period_start + timedelta(days=7),
+            paid_at=sub_ctg.current_period_start,
+            gateway_ref="SSL-SUB-CTG-001",
+            notes="Initial Business monthly subscription",
+        )
+        db.add_all([inv_dhaka, inv_ctg])
         await db.flush()
 
         # 3. Users (All 8 Roles)
