@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import AuthContext, enforce_location_scope, require_permissions, require_tenant_id
 from app.core.exceptions import BadRequestException, ConflictException, NotFoundException
 from app.db.session import get_db
+from app.services.subscription_service import enforce_subscription_quota
 from app.models.enums import OccupancyStatus, ReservationStatus, SlotType, UserRole
 from app.models.parking import (
     ParkingFloor,
@@ -88,6 +89,7 @@ async def create_location(
     db: AsyncSession = Depends(get_db),
 ):
     org_id = require_tenant_id(ctx)
+    await enforce_subscription_quota(db, org_id, "locations")
     existing = (
         await db.execute(
             select(ParkingLocation).where(
@@ -157,6 +159,7 @@ async def create_floor(
 ):
     org_id = require_tenant_id(ctx)
     enforce_location_scope(ctx, payload.location_id)
+    await enforce_subscription_quota(db, org_id, "slots")
     floor = ParkingFloor(organization_id=org_id, **payload.model_dump())
     db.add(floor)
     await db.commit()
@@ -188,6 +191,7 @@ async def create_zone(
 ):
     org_id = require_tenant_id(ctx)
     enforce_location_scope(ctx, payload.location_id)
+    await enforce_subscription_quota(db, org_id, "slots")
     floor = (
         await db.execute(
             select(ParkingFloor).where(
@@ -352,6 +356,7 @@ async def create_slot(
 ):
     org_id = require_tenant_id(ctx)
     enforce_location_scope(ctx, payload.location_id)
+    await enforce_subscription_quota(db, org_id, "slots")
     if payload.slot_type not in {st.value for st in SlotType}:
         raise BadRequestException(f"Invalid slot category: {payload.slot_type}")
     existing = (

@@ -16,6 +16,7 @@ from app.models.parking import ParkingSlot
 from app.models.reservation import Reservation
 from app.services.hardware_adapter import get_device_adapter
 from app.services.reservation_service import verify_qr_entry, verify_qr_exit
+from app.services.subscription_service import enforce_subscription_quota
 
 router = APIRouter(prefix="/hardware", tags=["Hardware & IoT Integration"])
 
@@ -172,6 +173,7 @@ async def register_device(
 ):
     org_id = require_tenant_id(ctx)
     enforce_location_scope(ctx, payload.location_id)
+    await enforce_subscription_quota(db, org_id, "devices")
     existing = (
         await db.execute(select(HardwareDevice).where(HardwareDevice.device_code == payload.device_code))
     ).scalar_one_or_none()
