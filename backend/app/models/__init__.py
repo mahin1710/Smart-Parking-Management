@@ -7,7 +7,12 @@ from app.models.hardware import (
     Notification,
     NotificationPreference,
 )
-from app.models.organization import Organization, SubscriptionPlan
+from app.models.organization import (
+    Organization,
+    Subscription,
+    SubscriptionInvoice,
+    SubscriptionPlan,
+)
 from app.models.parking import (
     ParkingFloor,
     ParkingLocation,
@@ -21,6 +26,8 @@ from app.models.reservation import GateAccessLog, QRTicket, Reservation, Vehicle
 __all__ = [
     "SubscriptionPlan",
     "Organization",
+    "Subscription",
+    "SubscriptionInvoice",
     "User",
     "OrganizationMembership",
     "RefreshToken",
