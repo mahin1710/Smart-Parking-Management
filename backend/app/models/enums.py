@@ -18,6 +18,27 @@ class OrganizationStatus(str, Enum):
     SUSPENDED = "SUSPENDED"
 
 
+class BusinessVerificationStatus(str, Enum):
+    PENDING = "PENDING"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class SubscriptionStatus(str, Enum):
+    TRIAL = "TRIAL"
+    ACTIVE = "ACTIVE"
+    EXPIRED = "EXPIRED"
+    CANCELLED = "CANCELLED"
+
+
+class InvoiceStatus(str, Enum):
+    DRAFT = "DRAFT"
+    ISSUED = "ISSUED"
+    PAID = "PAID"
+    VOID = "VOID"
+    OVERDUE = "OVERDUE"
+
+
 class SlotType(str, Enum):
     STANDARD = "STANDARD"
     COMPACT = "COMPACT"
