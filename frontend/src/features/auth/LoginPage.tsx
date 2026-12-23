@@ -1,9 +1,20 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/app/AuthContext";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+
+interface PlanItem {
+  id: string;
+  name: string;
+  code: string;
+  monthly_price: string;
+  max_locations: number;
+  max_slots: number;
+  max_staff: number;
+  trial_days: number;
+}
 
 const DEMO_ACCOUNTS = [
   { label: "Owner (Dhaka Metro)", email: "owner@dhakametro.bd" },
@@ -16,15 +27,25 @@ const DEMO_ACCOUNTS = [
 export function LoginPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("login");
+  const [mode, setMode] = useState<"login" | "register" | "onboard" | "forgot" | "reset">("login");
   const [email, setEmail] = useState("owner@dhakametro.bd");
   const [password, setPassword] = useState("ParkFlow@2026!");
   const [fullName, setFullName] = useState("");
   const [orgSlug, setOrgSlug] = useState("dhaka-metro");
+  const [businessName, setBusinessName] = useState("");
+  const [city, setCity] = useState("Dhaka");
+  const [contactPhone, setContactPhone] = useState("");
+  const [planCode, setPlanCode] = useState("STARTER");
+  const [startTrial, setStartTrial] = useState(true);
+  const [plans, setPlans] = useState<PlanItem[]>([]);
   const [resetToken, setResetToken] = useState("");
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    api.get("/organizations/plans").then((r) => setPlans(r.data)).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +59,20 @@ export function LoginPage() {
       } else if (mode === "register") {
         await register({ email, password, full_name: fullName, organization_slug: orgSlug });
         navigate("/");
+      } else if (mode === "onboard") {
+        await api.post("/organizations/onboard", {
+          business_name: businessName,
+          slug: orgSlug,
+          owner_full_name: fullName,
+          owner_email: email,
+          owner_password: password,
+          plan_code: planCode,
+          city,
+          contact_phone: contactPhone || undefined,
+          start_trial: startTrial,
+        });
+        await login(email, password);
+        navigate("/admin");
       } else if (mode === "forgot") {
         const res = await api.post("/auth/forgot-password", { email });
         const devTok = res.data?.dev_reset_token;
@@ -93,7 +128,21 @@ export function LoginPage() {
                 mode === "register" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
               }`}
             >
-              Customer Sign Up
+              Customer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("onboard");
+                setOrgSlug("");
+                setEmail("");
+                setPassword("");
+              }}
+              className={`flex-1 rounded-md py-1.5 text-sm font-medium transition ${
+                mode === "onboard" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              }`}
+            >
+              Business
             </button>
           </div>
 
@@ -110,16 +159,78 @@ export function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "register" && (
+            {(mode === "register" || mode === "onboard") && (
               <>
+                {mode === "onboard" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">Business / Parking Operator Name</label>
+                    <Input
+                      value={businessName}
+                      onChange={(e) => {
+                        setBusinessName(e.target.value);
+                        setOrgSlug(
+                          e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, "-")
+                            .replace(/^-|-$/g, "")
+                        );
+                      }}
+                      required
+                      placeholder="Metro Central Parking Ltd."
+                    />
+                  </div>
+                )}
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Full Name</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    {mode === "onboard" ? "Owner Full Name" : "Full Name"}
+                  </label>
                   <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required placeholder="Arif Chowdhury" />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Organization Slug</label>
-                  <Input value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} required placeholder="dhaka-metro" />
+                  <Input value={orgSlug} onChange={(e) => setOrgSlug(e.target.value)} required placeholder="metro-central" />
                 </div>
+                {mode === "onboard" && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-700">City</label>
+                        <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Dhaka" />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-700">Phone</label>
+                        <Input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="+88017..." />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-700">Subscription Plan</label>
+                      <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+                        {plans.length > 0 ? (
+                          plans.map((p) => (
+                            <option key={p.id} value={p.code}>
+                              {p.name} — BDT {p.monthly_price}/mo ({p.max_locations} loc, {p.max_slots} slots, {p.max_staff} staff)
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="STARTER">Starter</option>
+                            <option value="BUSINESS">Business</option>
+                            <option value="ENTERPRISE">Enterprise</option>
+                          </>
+                        )}
+                      </Select>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={startTrial}
+                        onChange={(e) => setStartTrial(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      Start with 14-day free trial (no card required)
+                    </label>
+                  </>
+                )}
               </>
             )}
 
@@ -151,6 +262,8 @@ export function LoginPage() {
                   ? "Sign In to Workspace"
                   : mode === "register"
                     ? "Create Account"
+                    : mode === "onboard"
+                      ? "Register Business & Start Trial"
                     : mode === "forgot"
                       ? "Send Reset Link"
                       : "Reset Password"}
